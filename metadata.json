@@ -1,0 +1,6 @@
+{
+  "name": "星愿盛典 · 3D 仪式感抽奖模拟器",
+  "description": "基于 Three.js 构建的沉浸式 3D 粒子仪式感抽奖模拟器，具备多节日氛围主题、多阶段星环充能仪式、3D 烟花礼花与欢快色彩视觉系统。",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
