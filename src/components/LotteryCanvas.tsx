@@ -31,6 +31,7 @@ interface LotteryCanvasProps {
   chargeProgress: number;
   candidates: Participant[];
   rollingCandidate: Participant | null;
+  brandName: string;
 }
 
 const _targetPos = new THREE.Vector3();
@@ -41,21 +42,49 @@ const _bgColor = new THREE.Color();
 const REST_CAMERA_POS: [number, number, number] = [0, 0.45, 9.6];
 const REST_CAMERA_LOOK: [number, number, number] = [0, 0, 0];
 
-const PARTICIPANT_BADGE_STYLES = [
-  { bg: 'linear-gradient(135deg, #EF4444 0%, #B91C1C 100%)', border: '#FCA5A5', glow: 'rgba(239, 68, 68, 0.55)' },
-  { bg: 'linear-gradient(135deg, #F59E0B 0%, #B45309 100%)', border: '#FDE68A', glow: 'rgba(245, 158, 11, 0.55)' },
-  { bg: 'linear-gradient(135deg, #EC4899 0%, #9D174D 100%)', border: '#F9A8D4', glow: 'rgba(236, 72, 153, 0.55)' },
-  { bg: 'linear-gradient(135deg, #10B981 0%, #047857 100%)', border: '#6EE7B7', glow: 'rgba(16, 185, 129, 0.55)' },
-  { bg: 'linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%)', border: '#93C5FD', glow: 'rgba(59, 130, 246, 0.55)' },
-  { bg: 'linear-gradient(135deg, #8B5CF6 0%, #5B21B6 100%)', border: '#C4B5FD', glow: 'rgba(139, 92, 246, 0.55)' },
-  { bg: 'linear-gradient(135deg, #F97316 0%, #C2410C 100%)', border: '#FDBA74', glow: 'rgba(249, 115, 22, 0.55)' },
-  { bg: 'linear-gradient(135deg, #06B6D4 0%, #0E7490 100%)', border: '#67E8F9', glow: 'rgba(6, 182, 212, 0.55)' },
+const PARTICIPANT_TEXT_COLORS = [
+  '#FDE047', // 鎏金黄
+  '#FB7185', // 珊瑚粉
+  '#38BDF8', // 天空蓝
+  '#34D399', // 翡翠绿
+  '#C084FC', // 星辰紫
+  '#FB923C', // 琥珀橙
+  '#22D3EE', // 碧海青
+  '#F472B6', // 蔷薇粉
+  '#A3E635', // 青柠绿
+  '#60A5FA', // 晴空蓝
+  '#FBBF24', // 耀阳金
+  '#E879F9', // 幻彩紫
 ];
 
+const BRAND_FLUID_GRADIENTS: Record<FestiveThemeId, string> = {
+  lunar: [
+    'radial-gradient(ellipse 52% 68% at 50% 50%, rgba(255, 251, 235, 0.96) 0%, rgba(254, 240, 138, 0.48) 38%, rgba(255, 251, 235, 0) 72%)',
+    'radial-gradient(ellipse 62% 48% at 50% 50%, rgba(251, 113, 133, 0.88) 0%, rgba(239, 68, 68, 0.36) 42%, rgba(251, 113, 133, 0) 74%)',
+    'linear-gradient(90deg, #DC2626 0%, #F97316 24%, #FBBF24 50%, #FB7185 76%, #DC2626 100%)',
+  ].join(', '),
+  aurora: [
+    'radial-gradient(ellipse 52% 68% at 50% 50%, rgba(240, 249, 255, 0.96) 0%, rgba(165, 243, 252, 0.48) 38%, rgba(240, 249, 255, 0) 72%)',
+    'radial-gradient(ellipse 62% 48% at 50% 50%, rgba(99, 102, 241, 0.88) 0%, rgba(34, 211, 238, 0.36) 42%, rgba(99, 102, 241, 0) 74%)',
+    'linear-gradient(90deg, #1D4ED8 0%, #06B6D4 25%, #7DD3FC 50%, #6366F1 75%, #1D4ED8 100%)',
+  ].join(', '),
+  carnival: [
+    'radial-gradient(ellipse 52% 68% at 50% 50%, rgba(253, 244, 255, 0.96) 0%, rgba(240, 171, 252, 0.48) 38%, rgba(253, 244, 255, 0) 72%)',
+    'radial-gradient(ellipse 62% 48% at 50% 50%, rgba(236, 72, 153, 0.88) 0%, rgba(129, 140, 248, 0.38) 42%, rgba(236, 72, 153, 0) 74%)',
+    'linear-gradient(90deg, #7E22CE 0%, #EC4899 25%, #E9D5FF 50%, #6366F1 75%, #7E22CE 100%)',
+  ].join(', '),
+  sakura: [
+    'radial-gradient(ellipse 52% 68% at 50% 50%, rgba(255, 255, 255, 0.96) 0%, rgba(253, 224, 71, 0.5) 38%, rgba(255, 255, 255, 0) 72%)',
+    'radial-gradient(ellipse 62% 48% at 50% 50%, rgba(245, 158, 11, 0.88) 0%, rgba(148, 163, 184, 0.42) 42%, rgba(245, 158, 11, 0) 74%)',
+    'linear-gradient(90deg, #64748B 0%, #FBBF24 26%, #F8FAFC 52%, #CBD5E1 76%, #64748B 100%)',
+  ].join(', '),
+};
+
 export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>(
-  ({ themeId, drawMode, phase, chargeProgress, candidates, rollingCandidate }, ref) => {
+  ({ themeId, drawMode, phase, chargeProgress, candidates, rollingCandidate, brandName }, ref) => {
     const mountRef = useRef<HTMLDivElement>(null);
     const nameTagRefs = useRef<(HTMLDivElement | null)[]>([]);
+    const brandRef = useRef<HTMLDivElement>(null);
     const [contextLost, setContextLost] = useState(false);
 
     const theme = FESTIVE_THEMES[themeId];
@@ -70,6 +99,15 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       }
       return list;
     }, [candidates]);
+
+    const nameColors = useMemo(() => {
+      const palette = [...PARTICIPANT_TEXT_COLORS];
+      for (let i = palette.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [palette[i], palette[j]] = [palette[j], palette[i]];
+      }
+      return orbitingNames.map((_, idx) => palette[idx % palette.length]);
+    }, [orbitingNames]);
 
     const stateRef = useRef({
       themeId,
@@ -255,7 +293,7 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       if (!isSoftwareGl) {
         composer = new EffectComposer(renderer);
         composer.addPass(new RenderPass(scene, camera));
-        bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.48, 0.56, 0.78);
+        bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.35, 0.88);
         composer.addPass(bloomPass);
         composer.addPass(new OutputPass());
       }
@@ -329,6 +367,16 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         stage.materials.skyMat.uniforms.uTime.value = elapsed;
         stage.materials.plasmaMat.uniforms.uTime.value = elapsed;
         stage.materials.plasmaMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.crystalTintMat.uniforms.uTime.value = elapsed;
+        stage.materials.crystalTintMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.innerVolMat.uniforms.uTime.value = elapsed;
+        stage.materials.innerVolMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.swirlMat.uniforms.uTime.value = elapsed;
+        stage.materials.swirlMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.chargeSparksMat.uniforms.uTime.value = elapsed;
+        stage.materials.chargeSparksMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.crystalEdgeMat.opacity = 0.4 + chargeSmooth * 0.52;
+        stage.materials.chargeRingMat.opacity = 0.72 + chargeSmooth * 0.28;
 
         // 10+ second 3-Stage Kinematics:
         // 0..0.35 charging -> 0.35..0.84 hyper spin -> 0.84..1.0 suspense lock-in deceleration
@@ -349,25 +397,76 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
             : 1.0;
         speedMultSmooth = THREE.MathUtils.damp(speedMultSmooth, targetSpeedMult, 4.5, dt);
 
-        // Mode 1: Sphere + Wireframe Cage + Astrolabe Rings
+        // Mode 1: 能量水晶球 (Faceted Crystal Shell + Golden Core + Shards + Charge Ring + Overload Arcs)
         const tremor =
           curPhase === 'drawing'
             ? (Math.random() - 0.5) * (isSuspenseLock ? 0.075 : 0.04)
             : curPhase === 'charging'
             ? (Math.random() - 0.5) * 0.018 * curCharge
             : 0;
-        const floatY = Math.sin(elapsed * 1.4) * 0.08;
+        const floatY = Math.sin(elapsed * 1.4) * 0.09;
 
         stage.sphereModeGroup.position.set(tremor, floatY, tremor);
-        stage.sphereCageMesh.rotation.y += dt * 0.32 * speedMultSmooth;
-        stage.sphereCageMesh.rotation.x = Math.sin(elapsed * 0.4) * 0.16;
-        stage.sphereCoreMesh.rotation.y -= dt * 0.42 * speedMultSmooth;
-        stage.sphereInnerHalo.rotation.z += dt * 0.5 * speedMultSmooth;
+        stage.sphereCageMesh.rotation.y += dt * 0.24 * speedMultSmooth;
+        stage.sphereCageMesh.rotation.x = Math.sin(elapsed * 0.4) * 0.14;
+        stage.sphereCoreMesh.rotation.y -= dt * 0.45 * speedMultSmooth;
+        stage.sphereCoreMesh.scale.setScalar(1.0 + chargeSmooth * 0.18 + Math.sin(elapsed * 3.5) * 0.03);
+        stage.crystalSwirlMesh.rotation.y -= dt * 0.62 * speedMultSmooth;
+        stage.crystalSwirlMesh.rotation.z += dt * 0.22 * speedMultSmooth;
 
-        stage.astrolabeOuter.rotation.y += dt * 0.45 * speedMultSmooth;
-        stage.astrolabeOuter.rotation.z += dt * 0.18 * speedMultSmooth;
-        stage.astrolabeMid.rotation.y -= dt * 0.62 * speedMultSmooth;
-        stage.astrolabeMid.rotation.x += dt * 0.25 * speedMultSmooth;
+        stage.sphereInnerHalo.rotation.z += dt * 0.55 * speedMultSmooth;
+        stage.sphereInnerHalo.rotation.x = Math.PI * 0.36 + Math.sin(elapsed * 0.8) * 0.22;
+
+        // Inner micro energy bubbles orbiting inside the crystal shell
+        stage.innerBubbles.forEach((b, idx) => {
+          const a = elapsed * (0.65 + (idx % 3) * 0.18) * (1 + chargeSmooth * 1.6) + (idx / 8) * Math.PI * 2;
+          const r = 1.08 + (idx % 2) * 0.22;
+          b.position.set(Math.cos(a) * r, Math.sin(elapsed * 1.4 + idx) * 0.62, Math.sin(a) * r);
+        });
+
+        // Orbiting Floating Crystal Shards (悬浮碎晶)
+        stage.floatingShards.forEach((shard, idx) => {
+          const a = elapsed * (0.35 + (idx % 3) * 0.12) * (1 + chargeSmooth * 2.2) + (idx / 8) * Math.PI * 2;
+          const r = 2.65 + (idx % 3) * 0.22 - chargeSmooth * 0.18;
+          shard.position.set(
+            Math.cos(a) * r,
+            ((idx % 4) - 1.5) * 0.62 + Math.sin(elapsed * 1.8 + idx) * 0.24,
+            Math.sin(a) * r
+          );
+          shard.rotation.y += dt * (0.9 + chargeSmooth * 2.5);
+          shard.rotation.x += dt * 0.55;
+        });
+
+        // Bottom Charge Ring subtle breath & spin
+        const ringPulse = 1 + chargeSmooth * 0.16 + Math.sin(elapsed * 2.8) * 0.025;
+        stage.chargeRingGroup.scale.set(ringPulse, 1, ringPulse);
+        stage.chargeRingGroup.rotation.y = elapsed * 0.4;
+
+        // Overload Electric Arcs when chargeSmooth > 0.62 (满充/过载态)
+        if (chargeSmooth > 0.62) {
+          stage.materials.arcMat.opacity = Math.min(0.95, (chargeSmooth - 0.62) * 2.5);
+          stage.overloadArcs.forEach((line, lineIdx) => {
+            const posAttr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+            const arr = posAttr.array as Float32Array;
+            const count = posAttr.count;
+            for (let j = 0; j < count; j++) {
+              const t = (j / (count - 1)) * Math.PI * 2;
+              const jitter = (Math.random() - 0.5) * 0.26;
+              const r = 2.08 + jitter;
+              arr[j * 3] = Math.cos(t) * r;
+              arr[j * 3 + 1] = Math.sin(t * 2.0 + elapsed * 14 + lineIdx) * 0.22 + jitter;
+              arr[j * 3 + 2] = Math.sin(t) * r;
+            }
+            posAttr.needsUpdate = true;
+            line.rotation.y += dt * 2.8;
+          });
+        } else {
+          stage.materials.arcMat.opacity = 0;
+        }
+
+        // Orbiting 3D Participant Name Ring
+        stage.nameAnchorGroup.rotation.y += dt * 0.28 * speedMultSmooth;
+        stage.nameAnchorGroup.rotation.x = Math.sin(elapsed * 0.35) * 0.14;
 
         // Mode 2: 命运转盘
         const targetWheelSpeed =
@@ -415,10 +514,10 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         stage.wheelModeGroup.scale.setScalar(heroScaleSmooth);
         stage.blindboxModeGroup.scale.setScalar(heroScaleSmooth);
 
-        const haloSize = 9.2 + chargeSmooth * 4.5 + (isRevealed ? 3.0 : 0);
+        const haloSize = 6.4 + chargeSmooth * 3.0 + (isRevealed ? 2.2 : 0);
         stage.haloSprite.scale.set(haloSize, haloSize, 1);
         (stage.haloSprite.material as THREE.SpriteMaterial).opacity =
-          0.45 + chargeSmooth * 0.45 + (isRevealed ? 0.2 : 0);
+          0.22 + chargeSmooth * 0.32 + (isRevealed ? 0.16 : 0);
 
         coreLight.intensity = THREE.MathUtils.damp(
           coreLight.intensity,
@@ -490,6 +589,14 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         if (showTags) {
           camera.updateMatrixWorld();
           stage.root.updateMatrixWorld();
+
+          if (brandRef.current) {
+            _projVec.set(0, 0, 0).project(camera);
+            const bx = (_projVec.x * 0.5 + 0.5) * vw;
+            const by = (-_projVec.y * 0.5 + 0.5) * vh;
+            brandRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          }
+
           for (let i = 0; i < stage.nameAnchors.length; i++) {
             const el = nameTagRefs.current[i];
             if (!el) continue;
@@ -564,7 +671,13 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
               rollingCandidate &&
               rollingCandidate.id === person.id &&
               (phase === 'charging' || phase === 'drawing');
-            const badgeStyle = PARTICIPANT_BADGE_STYLES[idx % PARTICIPANT_BADGE_STYLES.length];
+            const sizeClass =
+              person.name.length >= 4
+                ? 'text-xs sm:text-sm'
+                : 'text-[13px] sm:text-[15px]';
+            const textColor = isHighlighted
+              ? '#FFFBEB'
+              : nameColors[idx] ?? '#FDE047';
 
             return (
               <div
@@ -572,20 +685,47 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
                 ref={(el) => {
                   nameTagRefs.current[idx] = el;
                 }}
-                className="absolute top-0 left-0 px-4 py-1.5 rounded-full border text-xs sm:text-sm font-bold tracking-wide whitespace-nowrap select-none text-white"
+                className="absolute top-0 left-0 flex items-center justify-center select-none pointer-events-none"
                 style={{
                   opacity: 0,
-                  background: badgeStyle.bg,
-                  borderColor: isHighlighted ? '#FEF08A' : badgeStyle.border,
-                  boxShadow: isHighlighted
-                    ? `0 0 24px #FDE047, 0 0 12px ${badgeStyle.glow}, inset 0 1px 0 rgba(255,255,255,0.45)`
-                    : `0 6px 18px rgba(0, 0, 0, 0.5), 0 0 12px ${badgeStyle.glow}, inset 0 1px 0 rgba(255,255,255,0.32)`,
                 }}
               >
-                {person.name}
+                <span
+                  className={`relative z-10 font-display font-extrabold text-center leading-tight whitespace-nowrap px-1 transition-transform duration-150 ${sizeClass} ${
+                    isHighlighted ? 'scale-125' : ''
+                  }`}
+                  style={{
+                    color: textColor,
+                    textShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
+                  }}
+                >
+                  {person.name}
+                </span>
               </div>
             );
           })}
+
+          {/* Centered Brand Name inside Energy Crystal Orb (Stationary glyphs with internal fluid flow) */}
+          {brandName.trim().length > 0 && (
+            <div
+              ref={brandRef}
+              className={`absolute top-0 left-0 z-10 pointer-events-none select-none transition-opacity duration-300 ${
+                drawMode === 'sphere' && phase === 'idle' ? 'opacity-100' : 'opacity-0'
+              }`}
+              style={{
+                transform: 'translate3d(50vw, 50vh, 0) translate(-50%, -50%)',
+              }}
+            >
+              <span
+                className="block font-display text-lg sm:text-2xl font-black tracking-normal whitespace-nowrap animate-brand-fluid"
+                style={{
+                  backgroundImage: BRAND_FLUID_GRADIENTS[themeId],
+                }}
+              >
+                {brandName.trim()}
+              </span>
+            </div>
+          )}
         </div>
 
         {contextLost && (

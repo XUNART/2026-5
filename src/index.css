@@ -88,6 +88,15 @@
   }
 }
 
+@keyframes brandFluidFlow {
+  0% {
+    background-position: 0% 0%, 200% 0%, 0% 50%;
+  }
+  100% {
+    background-position: 200% 200%, 0% 200%, 200% 50%;
+  }
+}
+
 .animate-conic-spin {
   animation: conicSpin 5s linear infinite;
 }
@@ -102,6 +111,16 @@
 
 .animate-winner-enter {
   animation: winnerCardEnter 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-brand-fluid {
+  background-size: 200% 200%, 200% 200%, 200% 100%;
+  background-repeat: repeat, repeat, repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: brandFluidFlow 4.2s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

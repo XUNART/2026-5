@@ -88,7 +88,7 @@ export function ControlDock({
       {openMenu === 'prize' && (
         <div
           className="pointer-events-auto mb-3 w-full max-w-md rounded-2xl border border-white/15 p-3 shadow-2xl space-y-2"
-          style={{ backgroundColor: 'rgba(22, 4, 8, 0.95)' }}
+          style={{ backgroundColor: theme.uiPanelBg }}
         >
           <div className="flex items-center justify-between px-1 pb-2 border-b border-white/10">
             <span className="text-xs font-medium text-white/75">选择抽取奖项与连抽模式</span>
@@ -151,7 +151,7 @@ export function ControlDock({
       {openMenu === 'theme' && (
         <div
           className="pointer-events-auto mb-3 rounded-2xl border border-white/15 p-2 shadow-2xl flex flex-wrap items-center justify-center gap-1.5"
-          style={{ backgroundColor: 'rgba(22, 4, 8, 0.95)' }}
+          style={{ backgroundColor: theme.uiPanelBg }}
         >
           {(Object.keys(FESTIVE_THEMES) as FestiveThemeId[]).map((id) => {
             const t = FESTIVE_THEMES[id];
@@ -168,8 +168,8 @@ export function ControlDock({
                 }`}
               >
                 <span
-                  className="w-2.5 h-2.5 rounded-sm shrink-0"
-                  style={{ backgroundColor: t.metalPrimaryHex }}
+                  className="w-3 h-3 rounded-full border border-white/40 shrink-0"
+                  style={{ backgroundColor: t.themeSwatchHex }}
                 />
                 <span>{t.name}</span>
               </button>
@@ -192,7 +192,7 @@ export function ControlDock({
               background: canDraw
                 ? `linear-gradient(135deg, ${theme.coreInnerHex} 0%, ${theme.metalPrimaryHex} 55%, ${theme.metalSecondaryHex} 100%)`
                 : 'rgba(255, 255, 255, 0.16)',
-              color: canDraw ? '#2A0408' : '#FFFFFF',
+              color: canDraw ? theme.uiCtaText : '#FFFFFF',
               boxShadow: canDraw
                 ? `0 0 32px ${theme.metalPrimaryHex}66, 0 8px 24px rgba(0, 0, 0, 0.45)`
                 : 'none',
@@ -211,7 +211,7 @@ export function ControlDock({
       <nav
         aria-label="抽奖模式与工具栏"
         className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-white/12 px-2 py-1.5 shadow-2xl max-w-full"
-        style={{ backgroundColor: 'rgba(20, 4, 8, 0.88)' }}
+        style={{ backgroundColor: theme.uiPanelBg }}
       >
         {MODE_OPTIONS.map((mode) => {
           const active = drawMode === mode.id;
@@ -225,13 +225,13 @@ export function ControlDock({
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
                 active
-                  ? 'border text-amber-200'
+                  ? 'border'
                   : 'text-white/65 hover:text-white hover:bg-white/6 border border-transparent'
               }`}
               style={
                 active
                   ? {
-                      backgroundColor: 'rgba(251, 191, 36, 0.14)',
+                      backgroundColor: theme.uiAccentSoft,
                       borderColor: theme.uiBorderAccent,
                       color: theme.uiTextAccent,
                     }
@@ -265,9 +265,13 @@ export function ControlDock({
 
         <button
           onClick={() => setOpenMenu(openMenu === 'theme' ? null : 'theme')}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/75 hover:text-white hover:bg-white/6 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/75 hover:text-white hover:bg-white/6 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Palette className="w-3.5 h-3.5 shrink-0" style={{ color: theme.uiTextAccent }} />
+          <span
+            className="w-2.5 h-2.5 rounded-full border border-white/45 shrink-0"
+            style={{ backgroundColor: theme.themeSwatchHex }}
+          />
+          <Palette className="w-3.5 h-3.5 shrink-0 hidden sm:inline" style={{ color: theme.uiTextAccent }} />
           <span>{theme.name}</span>
         </button>
 

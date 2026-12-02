@@ -42,23 +42,6 @@ function createChineseGoldCoinGeometry(): THREE.ExtrudeGeometry {
   return geo;
 }
 
-function createFestiveBalloonGeometry(): THREE.LatheGeometry {
-  const pts: THREE.Vector2[] = [
-    new THREE.Vector2(0.0, -0.46),
-    new THREE.Vector2(0.055, -0.45),
-    new THREE.Vector2(0.022, -0.40),
-    new THREE.Vector2(0.11, -0.32),
-    new THREE.Vector2(0.24, -0.18),
-    new THREE.Vector2(0.34, -0.02),
-    new THREE.Vector2(0.37, 0.13),
-    new THREE.Vector2(0.34, 0.27),
-    new THREE.Vector2(0.24, 0.39),
-    new THREE.Vector2(0.11, 0.45),
-    new THREE.Vector2(0.0, 0.47),
-  ];
-  return new THREE.LatheGeometry(pts, 20);
-}
-
 export function buildParticleSystems(
   initialTheme: FestiveThemeConfig,
   maxAnisotropy: number
@@ -119,19 +102,19 @@ export function buildParticleSystems(
         float theta = aParam.x + uTime * (0.35 + uSurge * 2.1) + t * 2.2;
         float phi = aParam.y + sin(uTime * 0.6 + aParam.x) * 0.15;
 
-        // Radiate outward from the central core surface (r ~ 1.6 -> 5.6)
-        float r = mix(1.45, 5.4 + uSurge * 2.2, t);
+        // Radiate outward hugging the central crystal orb (r ~ 1.25 -> 2.85)
+        float r = mix(1.25, 2.85 + uSurge * 1.4, t);
         vec3 pos = vec3(
           sin(phi) * cos(theta) * r,
-          cos(phi) * r * 0.85 + t * (0.4 + uSurge * 0.8),
+          cos(phi) * r * 0.85 + t * (0.3 + uSurge * 0.6),
           sin(phi) * sin(theta) * r
         );
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
 
         float edgeFade = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.55, 1.0, t));
-        vAlpha = edgeFade * (0.58 + uSurge * 0.42);
+        vAlpha = edgeFade * (0.42 + uSurge * 0.38);
 
-        gl_PointSize = aParam.w * (30.0 + uSurge * 24.0) * uPixelRatio / max(1.0, -mvPosition.z);
+        gl_PointSize = aParam.w * (24.0 + uSurge * 20.0) * uPixelRatio / max(1.0, -mvPosition.z);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -282,17 +265,17 @@ export function buildParticleSystems(
         float hFrac = fract(aParam.y + uTime * (0.08 + uCharge * 0.48));
         float angle = aParam.x + uTime * (0.75 + uCharge * 4.5) + hFrac * (3.5 + uCharge * 5.0);
 
-        float baseRadius = mix(4.1, 2.35, uCharge);
+        float baseRadius = mix(2.65, 2.05, uCharge);
         float profile = sin(hFrac * 3.14159);
-        float radius = baseRadius * aParam.z * (0.65 + 0.55 * profile);
-        float y = (hFrac - 0.5) * mix(5.2, 7.6, uCharge);
+        float radius = baseRadius * aParam.z * (0.62 + 0.42 * profile);
+        float y = (hFrac - 0.5) * mix(4.2, 6.4, uCharge);
 
         vec3 pos = vec3(cos(angle) * radius, y, sin(angle) * radius);
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
 
-        vAlpha = profile * (0.38 + uCharge * 0.6);
+        vAlpha = profile * (0.28 + uCharge * 0.55);
 
-        gl_PointSize = (24.0 + uCharge * 28.0) * uPixelRatio / max(1.0, -mvPosition.z);
+        gl_PointSize = (20.0 + uCharge * 24.0) * uPixelRatio / max(1.0, -mvPosition.z);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -318,71 +301,14 @@ export function buildParticleSystems(
   disposables.push(vortexGeo, vortexMat);
 
   // =========================================================================
-  // 4. Floating 3D Colorful Festive Balloons (彩色庆典气球 + 金色丝带)
-  // =========================================================================
-  const balloonCount = 26;
-  const balloonGeo = createFestiveBalloonGeometry();
-  const balloonMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: 0.14,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    emissive: new THREE.Color('#2A060B'),
-    emissiveIntensity: 0.28,
-  });
-  const balloonMesh = new THREE.InstancedMesh(balloonGeo, balloonMat, balloonCount);
-  balloonMesh.frustumCulled = false;
-
-  const stringGeo = new THREE.CylinderGeometry(0.008, 0.006, 0.72, 6);
-  const stringMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(initialTheme.metalPrimaryHex),
-    emissive: new THREE.Color(initialTheme.metalPrimaryHex),
-    emissiveIntensity: 0.4,
-    roughness: 0.25,
-    metalness: 0.88,
-  });
-  const balloonStringMesh = new THREE.InstancedMesh(stringGeo, stringMat, balloonCount);
-  balloonStringMesh.frustumCulled = false;
-
-  const BALLOON_PALETTE = [
-    '#EF4444',
-    '#FBBF24',
-    '#FB7185',
-    '#38BDF8',
-    '#34D399',
-    '#FB923C',
-    '#C084FC',
-    '#FDE047',
-  ];
-
-  const balloonMeta = Array.from({ length: balloonCount }, (_, i) => {
-    _color.set(BALLOON_PALETTE[i % BALLOON_PALETTE.length]);
-    balloonMesh.setColorAt(i, _color);
-    return {
-      angle: (i / balloonCount) * Math.PI * 2 + Math.random() * 0.25,
-      radius: 10.5 + (i % 4) * 2.8,
-      yBase: -3.2 + (i % 6) * 1.65,
-      driftSpeed: 0.06 + (i % 3) * 0.022,
-      bobPhase: Math.random() * Math.PI * 2,
-      scale: 0.78 + (i % 3) * 0.2,
-    };
-  });
-  if (balloonMesh.instanceColor) balloonMesh.instanceColor.needsUpdate = true;
-
-  group.add(balloonMesh);
-  group.add(balloonStringMesh);
-  disposables.push(balloonGeo, balloonMat, stringGeo, stringMat);
-
-  // =========================================================================
   // 5. Orbiting & Bursting Chinese Gold Coins (3D 方孔金币)
   // =========================================================================
   const coinCount = 56;
   const coinGeo = createChineseGoldCoinGeometry();
   const coinMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#FBBF24'),
-    emissive: new THREE.Color('#B45309'),
-    emissiveIntensity: 0.35,
+    color: new THREE.Color(initialTheme.metalPrimaryHex),
+    emissive: new THREE.Color(initialTheme.skyAuraHex),
+    emissiveIntensity: 0.25,
     roughness: 0.16,
     metalness: 0.96,
     clearcoat: 0.6,
@@ -407,27 +333,39 @@ export function buildParticleSystems(
   disposables.push(coinGeo, coinMat);
 
   // =========================================================================
-  // 6. Floating & Bursting 3D Red Envelopes (3D 烫金红包)
+  // 6. Floating & Bursting 3D Red Envelopes (3D 福字烫金红包)
   // =========================================================================
   const envCount = 26;
   const envTex = createRedEnvelopeTexture(maxAnisotropy);
-  const envGeo = new THREE.BoxGeometry(0.4, 0.58, 0.042);
-  const envMat = new THREE.MeshStandardMaterial({
+  const envGeo = new THREE.BoxGeometry(0.48, 0.68, 0.036);
+  const envFaceMat = new THREE.MeshStandardMaterial({
     map: envTex,
-    emissive: new THREE.Color('#991B1B'),
-    emissiveIntensity: 0.35,
-    roughness: 0.32,
-    metalness: 0.25,
+    emissiveMap: envTex,
+    emissive: new THREE.Color('#FFDCA8'),
+    emissiveIntensity: 0.42,
+    roughness: 0.28,
+    metalness: 0.22,
   });
-  const envMesh = new THREE.InstancedMesh(envGeo, envMat, envCount);
+  const envEdgeMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#F59E0B'),
+    emissive: new THREE.Color('#92400E'),
+    emissiveIntensity: 0.28,
+    roughness: 0.24,
+    metalness: 0.82,
+  });
+  const envMesh = new THREE.InstancedMesh(
+    envGeo,
+    [envEdgeMat, envEdgeMat, envEdgeMat, envEdgeMat, envFaceMat, envFaceMat],
+    envCount
+  );
   envMesh.frustumCulled = false;
 
   const envMeta = Array.from({ length: envCount }, (_, i) => ({
     angle: (i / envCount) * Math.PI * 2 + 0.12,
     radius: 5.5 + (i % 3) * 0.9,
     yBase: ((i % 5) - 2) * 0.85,
-    speed: 0.3 + (i % 4) * 0.09,
-    scale: 0.82 + (i % 3) * 0.16,
+    speed: 0.28 + (i % 4) * 0.08,
+    scale: 0.88 + (i % 3) * 0.16,
     burstVelY: 0,
     burstVelR: 0,
     burstOffsetY: 0,
@@ -435,7 +373,7 @@ export function buildParticleSystems(
   }));
 
   group.add(envMesh);
-  disposables.push(envTex, envGeo, envMat);
+  disposables.push(envTex, envGeo, envFaceMat, envEdgeMat);
 
   // =========================================================================
   // 7. Multi-Stage 3D Fireworks Engine
@@ -707,9 +645,8 @@ export function buildParticleSystems(
 
     fountainMat.uniforms.uGoldColor.value.set(theme.metalPrimaryHex);
     fountainMat.uniforms.uCoreColor.value.set(theme.coreInnerHex);
-    stringMat.color.set(theme.metalPrimaryHex);
-    stringMat.emissive.set(theme.metalPrimaryHex);
     coinMat.color.set(theme.metalPrimaryHex);
+    coinMat.emissive.set(theme.skyAuraHex);
     shockMat.color.set(theme.metalPrimaryHex);
   };
 
@@ -737,32 +674,6 @@ export function buildParticleSystems(
 
     vortexMat.uniforms.uTime.value = elapsed;
     vortexMat.uniforms.uCharge.value = chargeSmooth;
-
-    // Floating 3D Colorful Festive Balloons (彩色庆典气球)
-    for (let i = 0; i < balloonCount; i++) {
-      const b = balloonMeta[i];
-      const ang = b.angle + elapsed * b.driftSpeed * (1 + chargeSmooth * 1.4);
-      const y = b.yBase + Math.sin(elapsed * 1.05 + b.bobPhase) * 0.55 + chargeSmooth * 0.45;
-      const bx = Math.cos(ang) * b.radius;
-      const bz = Math.sin(ang) * b.radius;
-      const tiltX = Math.sin(elapsed * 0.9 + i) * 0.1;
-      const tiltZ = Math.cos(elapsed * 0.8 + i) * 0.1;
-
-      _dummy.position.set(bx, y, bz);
-      _dummy.rotation.set(tiltX, ang, tiltZ);
-      _dummy.scale.setScalar(b.scale * (1 + chargeSmooth * 0.12));
-      _dummy.updateMatrix();
-      balloonMesh.setMatrixAt(i, _dummy.matrix);
-
-      // Dangling golden ribbon below each balloon
-      _dummy.position.set(bx, y - 0.8 * b.scale, bz);
-      _dummy.rotation.set(tiltX * 0.6, ang, tiltZ * 0.6);
-      _dummy.scale.setScalar(b.scale);
-      _dummy.updateMatrix();
-      balloonStringMesh.setMatrixAt(i, _dummy.matrix);
-    }
-    balloonMesh.instanceMatrix.needsUpdate = true;
-    balloonStringMesh.instanceMatrix.needsUpdate = true;
 
     // Update 3D Chinese Gold Coins (方孔金币)
     for (let i = 0; i < coinCount; i++) {
@@ -812,9 +723,9 @@ export function buildParticleSystems(
 
       _dummy.position.set(Math.cos(m.angle) * r, y, Math.sin(m.angle) * r);
       _dummy.rotation.set(
-        Math.sin(elapsed * 1.4 + i) * 0.22,
-        -m.angle + Math.PI / 2,
-        Math.cos(elapsed * 1.6 + i) * 0.18
+        Math.sin(elapsed * 1.4 + i) * 0.18,
+        -m.angle + Math.PI / 2 + Math.sin(elapsed * 1.1 + i) * 0.28,
+        Math.cos(elapsed * 1.6 + i) * 0.14
       );
       _dummy.scale.setScalar(m.scale);
       _dummy.updateMatrix();

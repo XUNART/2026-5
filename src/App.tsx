@@ -4,6 +4,7 @@ import { LotteryCanvas, type LotteryCanvasHandle } from './components/LotteryCan
 import { ControlDock } from './components/ControlDock';
 import { WinnerOverlay } from './components/WinnerOverlay';
 import { ConfigModal } from './components/ConfigModal';
+import { IdleOverviewPanel } from './components/IdleOverviewPanel';
 import {
   DEFAULT_PARTICIPANTS,
   DEFAULT_PRIZES,
@@ -51,6 +52,12 @@ function loadInitialState(): PersistedState {
           soundEnabled: parsed.settings?.soundEnabled ?? true,
           musicEnabled: parsed.settings?.musicEnabled ?? true,
           drawBatchSize: parsed.settings?.drawBatchSize ?? 1,
+          brandName:
+            typeof parsed.settings?.brandName === 'string'
+              ? parsed.settings.brandName
+              : 'TOOLHOOT',
+          showIdlePrizesPanel: parsed.settings?.showIdlePrizesPanel ?? true,
+          showIdleWinnersPanel: parsed.settings?.showIdleWinnersPanel ?? true,
         },
       };
     }
@@ -69,6 +76,9 @@ function loadInitialState(): PersistedState {
       soundEnabled: true,
       musicEnabled: true,
       drawBatchSize: 1,
+      brandName: 'TOOLHOOT',
+      showIdlePrizesPanel: true,
+      showIdleWinnersPanel: true,
     },
   };
 }
@@ -361,6 +371,7 @@ export default function App() {
         chargeProgress={chargeProgress}
         candidates={eligibleParticipants.length > 0 ? eligibleParticipants : participants}
         rollingCandidate={rollingCandidate}
+        brandName={settings.brandName}
       />
 
       {/* Minimal Top Bar matching clean spatial layout (Top-Left Info Pill + Top-Right 3 Circular Icon Buttons) */}
@@ -368,7 +379,7 @@ export default function App() {
         <button
           onClick={() => handleOpenModal('participants')}
           className="pointer-events-auto inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-white/15 text-xs text-white/85 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
-          style={{ backgroundColor: 'rgba(20, 4, 8, 0.78)' }}
+          style={{ backgroundColor: theme.uiPanelBg }}
         >
           <Users className="w-3.5 h-3.5 shrink-0" style={{ color: theme.uiTextAccent }} />
           <span className="font-display font-semibold text-white">星愿盛典</span>
@@ -392,7 +403,7 @@ export default function App() {
             title={settings.musicEnabled ? '关闭动感音乐' : '开启动感音乐'}
             className="w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer"
             style={{
-              backgroundColor: 'rgba(20, 4, 8, 0.78)',
+              backgroundColor: theme.uiPanelBg,
               borderColor:
                 settings.musicEnabled && settings.soundEnabled
                   ? theme.uiBorderAccent
@@ -414,7 +425,7 @@ export default function App() {
             aria-label={settings.soundEnabled ? '静音 (M)' : '开启音效 (M)'}
             title={settings.soundEnabled ? '静音 (M)' : '开启音效 (M)'}
             className="w-9 h-9 rounded-full border border-white/15 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
-            style={{ backgroundColor: 'rgba(20, 4, 8, 0.78)' }}
+            style={{ backgroundColor: theme.uiPanelBg }}
           >
             {settings.soundEnabled ? (
               <Volume2 className="w-4 h-4" />
@@ -428,7 +439,7 @@ export default function App() {
             aria-label={isFullscreen ? '退出全屏 (F)' : '进入全屏 (F)'}
             title={isFullscreen ? '退出全屏 (F)' : '进入全屏 (F)'}
             className="w-9 h-9 rounded-full border border-white/15 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
-            style={{ backgroundColor: 'rgba(20, 4, 8, 0.78)' }}
+            style={{ backgroundColor: theme.uiPanelBg }}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -438,12 +449,27 @@ export default function App() {
             aria-label="奖池与名单设置"
             title="奖池与名单设置"
             className="w-9 h-9 rounded-full border border-white/15 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
-            style={{ backgroundColor: 'rgba(20, 4, 8, 0.78)' }}
+            style={{ backgroundColor: theme.uiPanelBg }}
           >
             <Settings className="w-4 h-4" />
           </button>
         </div>
       </header>
+
+      <IdleOverviewPanel
+        phase={phase}
+        theme={theme}
+        prizes={prizes}
+        selectedPrizeId={activePrize?.id ?? selectedPrizeId}
+        onSelectPrize={(id) => {
+          soundEngine.playUiClick();
+          setSelectedPrizeId(id);
+        }}
+        history={history}
+        onOpenModal={handleOpenModal}
+        showPrizes={settings.showIdlePrizesPanel}
+        showWinners={settings.showIdleWinnersPanel}
+      />
 
       <WinnerOverlay
         phase={phase}

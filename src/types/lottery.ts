@@ -45,4 +45,7 @@ export interface LotterySettings {
   soundEnabled: boolean;
   musicEnabled: boolean;
   drawBatchSize: 1 | 5;
+  brandName: string;
+  showIdlePrizesPanel: boolean;
+  showIdleWinnersPanel: boolean;
 }

@@ -85,7 +85,7 @@ export function WinnerOverlay({
           />
           <div
             className="relative px-7 py-3.5 rounded-[15px] text-center"
-            style={{ backgroundColor: 'rgba(18, 3, 7, 0.92)' }}
+            style={{ backgroundColor: theme.uiPanelBg }}
           >
             <div className="flex items-center justify-center gap-2.5 text-xs text-white/80 tracking-wide">
               <span style={{ color: theme.uiTextAccent }} className="font-semibold">
@@ -156,12 +156,11 @@ export function WinnerOverlay({
               }}
             />
 
-            {/* Inner Luxury Dark Obsidian-Crimson Surface */}
+            {/* Inner Luxury Theme-Tinted Dark Surface */}
             <div
               className="relative overflow-hidden rounded-[24.5px]"
               style={{
-                background:
-                  'linear-gradient(180deg, #1A040A 0%, #110206 52%, #0C0205 100%)',
+                background: theme.uiCardBg,
               }}
             >
               {/* Pointer-tracking Holo Glare Spotlight */}
@@ -174,7 +173,7 @@ export function WinnerOverlay({
               <div
                 className="relative h-28 sm:h-32 overflow-hidden border-b border-white/10 flex flex-col items-center justify-center px-6"
                 style={{
-                  background: `radial-gradient(ellipse 85% 95% at 50% 15%, ${theme.skyAuraHex}85, #140308 78%)`,
+                  background: `radial-gradient(ellipse 85% 95% at 50% 15%, ${theme.skyAuraHex}85, ${theme.skyTopHex} 82%)`,
                 }}
               >
                 {/* Animated Halftone Dot-Matrix Texture */}
@@ -215,8 +214,7 @@ export function WinnerOverlay({
                 <div
                   className="relative z-10 inline-flex items-center gap-2 px-4 py-1.5 rounded-full border shadow-lg"
                   style={{
-                    background:
-                      'linear-gradient(180deg, rgba(44, 9, 16, 0.94) 0%, rgba(20, 4, 8, 0.96) 100%)',
+                    background: theme.uiPanelBg,
                     borderColor: theme.uiBorderAccent,
                     boxShadow: `0 0 24px ${theme.metalPrimaryHex}38, inset 0 1px 0 rgba(255,255,255,0.2)`,
                   }}
@@ -229,7 +227,7 @@ export function WinnerOverlay({
                     className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-widest uppercase"
                     style={{
                       background: `linear-gradient(135deg, ${theme.coreInnerHex}, ${theme.metalPrimaryHex})`,
-                      color: '#260308',
+                      color: theme.uiCtaText,
                     }}
                   >
                     HONOR
@@ -344,7 +342,7 @@ export function WinnerOverlay({
                       className="relative overflow-hidden inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-95"
                       style={{
                         background: `linear-gradient(135deg, ${theme.coreInnerHex} 0%, ${theme.metalPrimaryHex} 55%, ${theme.metalSecondaryHex} 100%)`,
-                        color: '#2A0408',
+                        color: theme.uiCtaText,
                         boxShadow: `0 6px 24px ${theme.metalPrimaryHex}55`,
                       }}
                     >

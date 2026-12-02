@@ -150,7 +150,7 @@ export function ConfigModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
       <div
         className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl border border-white/15 shadow-2xl overflow-hidden"
-        style={{ backgroundColor: 'rgba(13, 11, 30, 0.96)' }}
+        style={{ backgroundColor: theme.uiPanelBg }}
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-white/10">
@@ -177,7 +177,7 @@ export function ConfigModal({
                 tab === 'history' ? 'bg-white/14 text-white' : 'text-white/60 hover:text-white'
               }`}
             >
-              抽奖记录与规则 ({history.length})
+              规则设置与记录 ({history.length})
             </button>
           </div>
 
@@ -416,6 +416,101 @@ export function ConfigModal({
               {/* Rules & Ritual Settings */}
               <div className="rounded-xl border border-white/10 bg-white/4 p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-medium text-white">能量圆中心品牌名</div>
+                    <div className="text-xs text-white/55 mt-0.5">
+                      默认显示 TOOLHOOT，点击开始抽奖时自动隐藏（留空则不显示）
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={settings.brandName}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          brandName: e.target.value,
+                        })
+                      }
+                      placeholder="TOOLHOOT"
+                      className="w-40 px-3 py-1.5 rounded-lg bg-black/45 border border-white/15 text-sm font-semibold tracking-wider text-white placeholder:text-white/35"
+                    />
+                    {settings.brandName !== 'TOOLHOOT' && (
+                      <button
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            brandName: 'TOOLHOOT',
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/6 text-xs text-white/75 hover:text-white hover:bg-white/12 transition-colors cursor-pointer"
+                      >
+                        恢复默认
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/8">
+                  <div>
+                    <div className="text-sm font-medium text-white">待机左上角奖项面板</div>
+                    <div className="text-xs text-white/55 mt-0.5">
+                      默认显示，未抽奖时在左上角展示各奖项及剩余名额（抽奖时自动隐藏）
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        showIdlePrizesPanel: !settings.showIdlePrizesPanel,
+                      })
+                    }
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      settings.showIdlePrizesPanel
+                        ? 'text-white border-white/25'
+                        : 'text-white/60 border-white/12 bg-white/5'
+                    }`}
+                    style={
+                      settings.showIdlePrizesPanel
+                        ? { backgroundColor: theme.uiAccentSoft, borderColor: theme.uiBorderAccent }
+                        : undefined
+                    }
+                  >
+                    {settings.showIdlePrizesPanel ? '已显示' : '已隐藏'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/8">
+                  <div>
+                    <div className="text-sm font-medium text-white">待机左上角中奖名单</div>
+                    <div className="text-xs text-white/55 mt-0.5">
+                      默认显示，未抽奖时在左上角展示实时中奖名单（抽奖时自动隐藏）
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        showIdleWinnersPanel: !settings.showIdleWinnersPanel,
+                      })
+                    }
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      settings.showIdleWinnersPanel
+                        ? 'text-white border-white/25'
+                        : 'text-white/60 border-white/12 bg-white/5'
+                    }`}
+                    style={
+                      settings.showIdleWinnersPanel
+                        ? { backgroundColor: theme.uiAccentSoft, borderColor: theme.uiBorderAccent }
+                        : undefined
+                    }
+                  >
+                    {settings.showIdleWinnersPanel ? '已显示' : '已隐藏'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/8">
                   <div>
                     <div className="text-sm font-medium text-white">禁止同一人重复中奖</div>
                     <div className="text-xs text-white/55 mt-0.5">

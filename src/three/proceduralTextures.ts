@@ -198,67 +198,155 @@ export function createTurntableTexture(
 }
 
 export function createRedEnvelopeTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const width = 256;
-  const height = 384;
+  const width = 512;
+  const height = 768;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
+  // Deep festive silk crimson gradient
   const grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0, '#EF4444');
-  grad.addColorStop(0.5, '#DC2626');
-  grad.addColorStop(1, '#991B1B');
+  grad.addColorStop(0, '#E11D48');
+  grad.addColorStop(0.35, '#C81E1E');
+  grad.addColorStop(0.75, '#991B1B');
+  grad.addColorStop(1, '#7F1D1D');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  ctx.strokeStyle = '#FBBF24';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, width - 20, height - 20);
+  // Subtle vertical silk shimmer bands
+  const sheen = ctx.createRadialGradient(width * 0.5, height * 0.48, 30, width * 0.5, height * 0.48, 340);
+  sheen.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+  sheen.addColorStop(0.55, 'rgba(239, 68, 68, 0.06)');
+  sheen.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, width, height);
 
-  ctx.fillStyle = '#B91C1C';
+  // Double gold-foil outer frame
+  ctx.strokeStyle = '#FDE047';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(20, 20, width - 40, height - 40);
+
+  ctx.strokeStyle = 'rgba(254, 249, 195, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(34, 34, width - 68, height - 68);
+
+  // Corner gold accents
+  const cornerSize = 26;
+  ctx.strokeStyle = '#FEF08A';
+  ctx.lineWidth = 4;
+  const corners: [number, number, number, number][] = [
+    [34, 34, 1, 1],
+    [width - 34, 34, -1, 1],
+    [34, height - 34, 1, -1],
+    [width - 34, height - 34, -1, -1],
+  ];
+  for (const [cx0, cy0, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0 + sy * cornerSize);
+    ctx.lineTo(cx0 + sx * cornerSize, cy0 + sy * cornerSize);
+    ctx.lineTo(cx0 + sx * cornerSize, cy0);
+    ctx.stroke();
+  }
+
+  // Top curved red envelope flap
+  const flapGrad = ctx.createLinearGradient(0, 0, 0, 195);
+  flapGrad.addColorStop(0, '#991B1B');
+  flapGrad.addColorStop(1, '#DC2626');
+  ctx.fillStyle = flapGrad;
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(width, 0);
-  ctx.lineTo(width, 105);
-  ctx.quadraticCurveTo(width / 2, 175, 0, 105);
+  ctx.moveTo(20, 20);
+  ctx.lineTo(width - 20, 20);
+  ctx.lineTo(width - 20, 138);
+  ctx.quadraticCurveTo(width / 2, 224, 20, 138);
   ctx.closePath();
   ctx.fill();
 
+  // Gold arc trim on the flap
   ctx.strokeStyle = '#FDE047';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 8;
   ctx.beginPath();
-  ctx.moveTo(0, 105);
-  ctx.quadraticCurveTo(width / 2, 175, width, 105);
+  ctx.moveTo(20, 138);
+  ctx.quadraticCurveTo(width / 2, 224, width - 20, 138);
   ctx.stroke();
 
-  const cx = width / 2;
-  const cy = 148;
-  const sealGrad = ctx.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, 42);
-  sealGrad.addColorStop(0, '#FEF08A');
-  sealGrad.addColorStop(0.6, '#FBBF24');
-  sealGrad.addColorStop(1, '#D97706');
-  ctx.fillStyle = sealGrad;
+  // Small top gold clasp medallion on flap tip
+  ctx.fillStyle = '#FDE047';
   ctx.beginPath();
-  ctx.arc(cx, cy, 40, 0, Math.PI * 2);
+  ctx.arc(width / 2, 180, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#991B1B';
+  ctx.beginPath();
+  ctx.arc(width / 2, 180, 9, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = '#FFFBEB';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-  ctx.stroke();
+  // Centerpiece: Large auspicious diamond (斗方) with prominent 福 character
+  const cx = width / 2;
+  const cy = 435;
+  const diamondHalf = 148;
 
-  ctx.fillStyle = '#991B1B';
-  ctx.font = 'bold 42px "PingFang SC", "Microsoft YaHei", sans-serif';
+  // Soft gold aura ring behind the diamond
+  const auraGrad = ctx.createRadialGradient(cx, cy, 70, cx, cy, 205);
+  auraGrad.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+  auraGrad.addColorStop(0.65, 'rgba(245, 158, 11, 0.14)');
+  auraGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.fillStyle = auraGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 205, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.PI / 4);
+
+  // Outer gold foil square border
+  const sqGrad = ctx.createLinearGradient(-diamondHalf, -diamondHalf, diamondHalf, diamondHalf);
+  sqGrad.addColorStop(0, '#FEF9C3');
+  sqGrad.addColorStop(0.5, '#FBBF24');
+  sqGrad.addColorStop(1, '#D97706');
+  ctx.fillStyle = sqGrad;
+  ctx.fillRect(-diamondHalf, -diamondHalf, diamondHalf * 2, diamondHalf * 2);
+
+  // Inner vermilion diamond body so gold 福 has maximum contrast & glow
+  const innerHalf = diamondHalf - 14;
+  const innerGrad = ctx.createLinearGradient(-innerHalf, -innerHalf, innerHalf, innerHalf);
+  innerGrad.addColorStop(0, '#B91C1C');
+  innerGrad.addColorStop(0.5, '#991B1B');
+  innerGrad.addColorStop(1, '#7F1D1D');
+  ctx.fillStyle = innerGrad;
+  ctx.fillRect(-innerHalf, -innerHalf, innerHalf * 2, innerHalf * 2);
+
+  ctx.strokeStyle = '#FEF08A';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(-innerHalf + 10, -innerHalf + 10, (innerHalf - 10) * 2, (innerHalf - 10) * 2);
+  ctx.restore();
+
+  // Bold upright golden 福 calligraphy inside the diamond
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+
+  const fuGrad = ctx.createLinearGradient(cx, cy - 95, cx, cy + 95);
+  fuGrad.addColorStop(0, '#FFFBEB');
+  fuGrad.addColorStop(0.45, '#FEF08A');
+  fuGrad.addColorStop(1, '#F59E0B');
+
+  ctx.fillStyle = fuGrad;
+  ctx.font = 'bold 198px "KaiTi", "STKaiti", "Noto Serif SC", "Songti SC", "PingFang SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('福', cx, cy + 2);
+  ctx.fillText('福', cx, cy + 6);
+  ctx.restore();
 
-  ctx.fillStyle = '#FBBF24';
-  ctx.globalAlpha = 0.85;
-  ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText('鸿运大吉', cx, height - 52);
+  // Auspicious bottom gold accent bar & subtle blessing
+  ctx.fillStyle = '#FEF08A';
+  ctx.globalAlpha = 0.9;
+  ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('鸿运大吉', cx, height - 76);
+  ctx.globalAlpha = 1;
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
