@@ -10,7 +10,13 @@ export type RitualSpeed = 'normal' | 'dramatic' | 'quick';
 
 export type PrizeTier = 'grand' | 'first' | 'second' | 'lucky';
 
-export type FloatingElementType = 'coins' | 'envelopes' | 'fish' | 'butterflies' | 'stars';
+export type FloatingElementType =
+  | 'coins'
+  | 'envelopes'
+  | 'fish'
+  | 'butterflies'
+  | 'stars'
+  | 'meteors';
 
 export interface PrizeItem {
   id: string;

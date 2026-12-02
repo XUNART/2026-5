@@ -20,6 +20,7 @@ const FLOATING_ELEMENT_OPTIONS: {
   { id: 'envelopes', label: '红包', color: '#EF4444' },
   { id: 'fish', label: '小鱼', color: '#38BDF8' },
   { id: 'butterflies', label: '蝴蝶', color: '#C084FC' },
+  { id: 'meteors', label: '流星', color: '#E0F2FE' },
   { id: 'stars', label: '星星', color: '#FDE047' },
 ];
 
@@ -471,7 +472,7 @@ export function ConfigModal({
                     <div>
                       <div className="text-sm font-medium text-white">3D 环绕漂浮元素自由组合</div>
                       <div className="text-xs text-white/55 mt-0.5">
-                        默认随主题切换（红=金币+红包 · 蓝=小鱼 · 紫=蝴蝶 · 黑=星星），也可任意多选混搭
+                        默认随主题切换（红=金币+红包 · 蓝=小鱼 · 紫=蝴蝶 · 黑=流星），也可任意多选混搭
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">

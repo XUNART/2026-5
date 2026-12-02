@@ -46,6 +46,13 @@ export interface CeremonialStageRig {
     turntableMat: THREE.MeshStandardMaterial;
   };
   setMode: (mode: DrawMode) => void;
+  setParticipantNames: (items: { name: string; color: string }[]) => void;
+  updateNameSprites: (
+    camera: THREE.Camera,
+    highlightedIndices: Set<number>,
+    showNames: boolean,
+    elapsed: number
+  ) => void;
   applyTheme: (theme: FestiveThemeConfig) => void;
   dispose: () => void;
 }
@@ -69,6 +76,67 @@ function createHaloGlowTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createParticipantNameTexture(
+  name: string,
+  colorHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const width = 512;
+  const height = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const cx = width / 2;
+  const cy = height / 2;
+
+  ctx.clearRect(0, 0, width, height);
+
+  // Soft cosmic radial starlight halo behind the glyphs (zero box/border)
+  const col = new THREE.Color(colorHex);
+  const r = Math.round(col.r * 255);
+  const g = Math.round(col.g * 255);
+  const b = Math.round(col.b * 255);
+
+  const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, 210);
+  aura.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.24)`);
+  aura.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.08)`);
+  aura.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, width, height);
+
+  const fontSize = name.length >= 5 ? 54 : name.length === 4 ? 62 : 70;
+  ctx.font = `800 ${fontSize}px "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Crisp subtle dark separation shadow so names stay legible over bright core bloom
+  ctx.shadowColor = 'rgba(4, 6, 16, 0.78)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 2;
+
+  // Luminous top-lit gradient fill so glyphs feel embedded in 3D space
+  const textGrad = ctx.createLinearGradient(0, cy - fontSize * 0.55, 0, cy + fontSize * 0.55);
+  textGrad.addColorStop(0, '#FFFFFF');
+  textGrad.addColorStop(0.32, colorHex);
+  textGrad.addColorStop(1, colorHex);
+
+  ctx.fillStyle = textGrad;
+  ctx.fillText(name, cx, cy + 2);
+
+  // Subtle colored outer light bloom stroke
+  ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.55)`;
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 0;
+  ctx.fillText(name, cx, cy + 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
   return tex;
 }
@@ -865,17 +933,19 @@ export function buildCeremonialStage(
     disposables.push(geo);
   }
 
-  // 1G. 12 Orbiting 3D Name Anchors around the Energy Crystal Orb (Pure Floating Names)
+  // 1G. 12 Orbiting 3D Spatial Name Sprites inside the Energy Crystal Sphere Corona
   const nameAnchorGroup = new THREE.Group();
   sphereModeGroup.add(nameAnchorGroup);
 
   const nameAnchors: THREE.Object3D[] = [];
+  const nameSprites: THREE.Sprite[] = [];
+  const nameTextures: (THREE.CanvasTexture | null)[] = [];
   const anchorCount = 12;
 
   for (let i = 0; i < anchorCount; i++) {
     const angle = (i / anchorCount) * Math.PI * 2;
-    const radialTier = 3.45 + (i % 3) * 0.35;
-    const heightWave = ((i % 4) - 1.5) * 0.92 + Math.sin(angle * 2.0) * 0.35;
+    const radialTier = 3.12 + (i % 3) * 0.34;
+    const heightWave = ((i % 4) - 1.5) * 0.88 + Math.sin(angle * 2.0) * 0.34;
     const anchor = new THREE.Object3D();
     anchor.position.set(
       Math.cos(angle) * radialTier,
@@ -883,8 +953,23 @@ export function buildCeremonialStage(
       Math.sin(angle) * radialTier
     );
 
+    const spriteMat = new THREE.SpriteMaterial({
+      color: new THREE.Color('#FFFFFF'),
+      transparent: true,
+      opacity: 0.95,
+      depthTest: true,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.scale.set(1.85, 0.58, 1);
+    sprite.visible = false;
+    anchor.add(sprite);
+
     nameAnchorGroup.add(anchor);
     nameAnchors.push(anchor);
+    nameSprites.push(sprite);
+    nameTextures.push(null);
+    disposables.push(spriteMat);
   }
 
   // =========================================================================
@@ -1115,8 +1200,69 @@ export function buildCeremonialStage(
     turntableTex = newTurntableTex;
   };
 
+  const setParticipantNames = (items: { name: string; color: string }[]) => {
+    for (let i = 0; i < nameSprites.length; i++) {
+      const item = items[i];
+      const sprite = nameSprites[i];
+      const mat = sprite.material as THREE.SpriteMaterial;
+      const prevTex = nameTextures[i];
+      if (!item) {
+        sprite.visible = false;
+        continue;
+      }
+      const nextTex = createParticipantNameTexture(item.name, item.color, maxAnisotropy);
+      mat.map = nextTex;
+      mat.needsUpdate = true;
+      nameTextures[i] = nextTex;
+      if (prevTex) prevTex.dispose();
+    }
+  };
+
+  const _wPos = new THREE.Vector3();
+  const updateNameSprites = (
+    camera: THREE.Camera,
+    highlightedIndices: Set<number>,
+    showNames: boolean,
+    elapsed: number
+  ) => {
+    camera.updateMatrixWorld();
+    nameAnchorGroup.updateMatrixWorld(true);
+    const originDist = camera.position.length();
+    for (let i = 0; i < nameSprites.length; i++) {
+      const sprite = nameSprites[i];
+      const hasTex = Boolean(nameTextures[i]);
+      if (!showNames || !hasTex) {
+        sprite.visible = false;
+        continue;
+      }
+      sprite.visible = true;
+      nameAnchors[i].getWorldPosition(_wPos);
+      const distToCam = _wPos.distanceTo(camera.position);
+      const isBack = distToCam > originDist + 0.15;
+      const frontFactor = THREE.MathUtils.clamp((originDist - distToCam + 2.1) / 4.4, 0, 1);
+      const isHighlighted = highlightedIndices.has(i);
+
+      // Behind the orb (renderOrder 4) renders behind crystal glass (5,6); in front (renderOrder 8) renders crisp while still depth-tested against coins/fish/butterflies/meteors!
+      sprite.renderOrder = isBack && !isHighlighted ? 4 : 8;
+
+      const mat = sprite.material as THREE.SpriteMaterial;
+      mat.opacity = isHighlighted ? 1.0 : 0.4 + frontFactor * 0.6;
+      if (isHighlighted) {
+        mat.color.set('#FFFBEB');
+      } else {
+        mat.color.set('#FFFFFF');
+      }
+
+      const scaleMult = isHighlighted
+        ? 1.24 + Math.sin(elapsed * 14) * 0.08
+        : 0.84 + frontFactor * 0.24;
+      sprite.scale.set(1.85 * scaleMult, 0.58 * scaleMult, 1);
+    }
+  };
+
   const dispose = () => {
     turntableTex.dispose();
+    nameTextures.forEach((t) => t?.dispose());
     disposables.forEach((d) => d.dispose());
   };
 
@@ -1158,6 +1304,8 @@ export function buildCeremonialStage(
       turntableMat,
     },
     setMode,
+    setParticipantNames,
+    updateNameSprites,
     applyTheme,
     dispose,
   };

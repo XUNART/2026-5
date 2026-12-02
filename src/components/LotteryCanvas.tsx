@@ -85,11 +85,8 @@ const BRAND_FLUID_GRADIENTS: Record<FestiveThemeId, string> = {
 export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>(
   ({ themeId, drawMode, phase, chargeProgress, candidates, rollingCandidate, brandName, floatingElements }, ref) => {
     const mountRef = useRef<HTMLDivElement>(null);
-    const nameTagRefs = useRef<(HTMLDivElement | null)[]>([]);
     const brandRef = useRef<HTMLDivElement>(null);
     const [contextLost, setContextLost] = useState(false);
-
-    const theme = FESTIVE_THEMES[themeId];
 
     // Pick 12 representative candidates to orbit the 3D sphere
     const orbitingNames = useMemo(() => {
@@ -102,14 +99,28 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       return list;
     }, [candidates]);
 
-    const nameColors = useMemo(() => {
+    const nameItems = useMemo(() => {
       const palette = [...PARTICIPANT_TEXT_COLORS];
       for (let i = palette.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [palette[i], palette[j]] = [palette[j], palette[i]];
       }
-      return orbitingNames.map((_, idx) => palette[idx % palette.length]);
+      return orbitingNames.map((person, idx) => ({
+        id: person.id,
+        name: person.name,
+        color: palette[idx % palette.length],
+      }));
     }, [orbitingNames]);
+
+    const highlightedIndices = useMemo(() => {
+      const set = new Set<number>();
+      if (rollingCandidate && (phase === 'charging' || phase === 'drawing')) {
+        nameItems.forEach((item, idx) => {
+          if (item.id === rollingCandidate.id) set.add(idx);
+        });
+      }
+      return set;
+    }, [nameItems, rollingCandidate, phase]);
 
     const stateRef = useRef({
       themeId,
@@ -117,6 +128,8 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       phase,
       chargeProgress,
       floatingElements,
+      nameItems,
+      highlightedIndices,
       resetRequested: false,
       viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
       viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 720,
@@ -127,6 +140,8 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
     stateRef.current.phase = phase;
     stateRef.current.chargeProgress = chargeProgress;
     stateRef.current.floatingElements = floatingElements;
+    stateRef.current.nameItems = nameItems;
+    stateRef.current.highlightedIndices = highlightedIndices;
 
     const stageRef = useRef<CeremonialStageRig | null>(null);
     const particlesRef = useRef<ParticleSystemsRig | null>(null);
@@ -182,6 +197,11 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
     useEffect(() => {
       particlesRef.current?.setEnabledElements(floatingElements);
     }, [floatingElements]);
+
+    // Sync Orbiting 3D Participant Name Textures
+    useEffect(() => {
+      stageRef.current?.setParticipantNames(nameItems);
+    }, [nameItems]);
 
     useEffect(() => {
       const container = mountRef.current;
@@ -274,6 +294,7 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
       const stage = buildCeremonialStage(initialTheme, isSoftwareGl, maxAniso);
       stage.setMode(stateRef.current.drawMode);
+      stage.setParticipantNames(stateRef.current.nameItems);
       scene.add(stage.root);
       stageRef.current = stage;
 
@@ -590,50 +611,25 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
 
         controls.update();
 
-        // Update 3D-projected floating participant name tags in Sphere mode
+        // Update centered brand anchor & 3D spatial participant name sprites
         const showTags = curMode === 'sphere' && !isRevealed && heroScaleSmooth > 0.2;
         const vw = stateRef.current.viewportWidth;
         const vh = stateRef.current.viewportHeight;
 
-        if (showTags) {
+        if (showTags && brandRef.current) {
           camera.updateMatrixWorld();
-          stage.root.updateMatrixWorld();
-
-          if (brandRef.current) {
-            _projVec.set(0, 0, 0).project(camera);
-            const bx = (_projVec.x * 0.5 + 0.5) * vw;
-            const by = (-_projVec.y * 0.5 + 0.5) * vh;
-            brandRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0) translate(-50%, -50%)`;
-          }
-
-          for (let i = 0; i < stage.nameAnchors.length; i++) {
-            const el = nameTagRefs.current[i];
-            if (!el) continue;
-            stage.nameAnchors[i].getWorldPosition(_projVec);
-            _projVec.project(camera);
-
-            // Check if behind camera
-            if (_projVec.z > 1) {
-              el.style.opacity = '0';
-              continue;
-            }
-
-            const sx = (_projVec.x * 0.5 + 0.5) * vw;
-            const sy = (-_projVec.y * 0.5 + 0.5) * vh;
-            // Normalized depth factor (~0.75..0.95 -> front vs back)
-            const frontness = THREE.MathUtils.clamp((0.915 - _projVec.z) / 0.14, 0, 1);
-            const scale = 0.82 + frontness * 0.26;
-
-            el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
-            el.style.opacity = '1';
-            el.style.zIndex = frontness > 0.45 ? '14' : '4';
-          }
-        } else {
-          for (let i = 0; i < stage.nameAnchors.length; i++) {
-            const el = nameTagRefs.current[i];
-            if (el) el.style.opacity = '0';
-          }
+          _projVec.set(0, 0, 0).project(camera);
+          const bx = (_projVec.x * 0.5 + 0.5) * vw;
+          const by = (-_projVec.y * 0.5 + 0.5) * vh;
+          brandRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0) translate(-50%, -50%)`;
         }
+
+        stage.updateNameSprites(
+          camera,
+          stateRef.current.highlightedIndices,
+          showTags,
+          elapsed
+        );
 
         if (composer && !isSoftwareGl) {
           composer.render();
@@ -673,48 +669,8 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       <div className="relative w-full h-full overflow-hidden">
         <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-        {/* 3D Orbiting Participant Name Badges (Projected at 60fps via refs, zero backdrop-blur) */}
+        {/* Centered Brand Name inside Energy Crystal Orb (Stationary glyphs with internal fluid flow) */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {orbitingNames.map((person, idx) => {
-            const isHighlighted =
-              rollingCandidate &&
-              rollingCandidate.id === person.id &&
-              (phase === 'charging' || phase === 'drawing');
-            const sizeClass =
-              person.name.length >= 4
-                ? 'text-xs sm:text-sm'
-                : 'text-[13px] sm:text-[15px]';
-            const textColor = isHighlighted
-              ? '#FFFBEB'
-              : nameColors[idx] ?? '#FDE047';
-
-            return (
-              <div
-                key={`${person.id}-${idx}`}
-                ref={(el) => {
-                  nameTagRefs.current[idx] = el;
-                }}
-                className="absolute top-0 left-0 flex items-center justify-center select-none pointer-events-none"
-                style={{
-                  opacity: 0,
-                }}
-              >
-                <span
-                  className={`relative z-10 font-display font-extrabold text-center leading-tight whitespace-nowrap px-1 transition-transform duration-150 ${sizeClass} ${
-                    isHighlighted ? 'scale-125' : ''
-                  }`}
-                  style={{
-                    color: textColor,
-                    textShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
-                  }}
-                >
-                  {person.name}
-                </span>
-              </div>
-            );
-          })}
-
-          {/* Centered Brand Name inside Energy Crystal Orb (Stationary glyphs with internal fluid flow) */}
           {brandName.trim().length > 0 && (
             <div
               ref={brandRef}

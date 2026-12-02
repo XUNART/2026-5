@@ -190,7 +190,7 @@ export const FESTIVE_THEMES: Record<FestiveThemeId, FestiveThemeConfig> = {
     subtitle: '黑曜鎏金 · 暗夜极尊',
     greeting: '玄曜生辉，荣耀加冕',
     themeSwatchHex: '#18181B',
-    defaultFloatingElements: ['stars'],
+    defaultFloatingElements: ['meteors'],
     skyTopHex: '#000000',
     skyMidHex: '#0A0B10',
     skyAuraHex: '#272833',
