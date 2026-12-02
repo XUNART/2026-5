@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, Plus, RotateCcw, Trash2, Users, X } from 'lucide-react';
 import type {
   DrawRecord,
+  FloatingElementType,
   LotterySettings,
   Participant,
   PrizeItem,
@@ -9,6 +10,18 @@ import type {
   RitualSpeed,
 } from '../types/lottery';
 import type { FestiveThemeConfig } from '../three/festiveThemes';
+
+const FLOATING_ELEMENT_OPTIONS: {
+  id: FloatingElementType;
+  label: string;
+  color: string;
+}[] = [
+  { id: 'coins', label: '金币', color: '#FBBF24' },
+  { id: 'envelopes', label: '红包', color: '#EF4444' },
+  { id: 'fish', label: '小鱼', color: '#38BDF8' },
+  { id: 'butterflies', label: '蝴蝶', color: '#C084FC' },
+  { id: 'stars', label: '星星', color: '#FDE047' },
+];
 
 interface ConfigModalProps {
   open: boolean;
@@ -449,6 +462,106 @@ export function ConfigModal({
                         恢复默认
                       </button>
                     )}
+                  </div>
+                </div>
+
+                {/* 3D 环绕漂浮元素自由组合 */}
+                <div className="pt-3 border-t border-white/8 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-medium text-white">3D 环绕漂浮元素自由组合</div>
+                      <div className="text-xs text-white/55 mt-0.5">
+                        默认随主题切换（红=金币+红包 · 蓝=小鱼 · 紫=蝴蝶 · 黑=星星），也可任意多选混搭
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            floatingElementsMode: 'auto',
+                            floatingElements: theme.defaultFloatingElements,
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                          settings.floatingElementsMode === 'auto'
+                            ? 'text-white border-white/25'
+                            : 'text-white/65 border-white/12 bg-white/5 hover:text-white'
+                        }`}
+                        style={
+                          settings.floatingElementsMode === 'auto'
+                            ? { backgroundColor: theme.uiAccentSoft, borderColor: theme.uiBorderAccent }
+                            : undefined
+                        }
+                      >
+                        跟随主题默认
+                      </button>
+                      <button
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            floatingElementsMode: 'custom',
+                            floatingElements: FLOATING_ELEMENT_OPTIONS.map((o) => o.id),
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium border border-white/12 bg-white/5 text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        全部开启
+                      </button>
+                      <button
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            floatingElementsMode: 'custom',
+                            floatingElements: [],
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium border border-white/12 bg-white/5 text-white/55 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        全部隐藏
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {FLOATING_ELEMENT_OPTIONS.map((item) => {
+                      const activeList =
+                        settings.floatingElementsMode === 'auto'
+                          ? theme.defaultFloatingElements
+                          : settings.floatingElements;
+                      const isActive = activeList.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => {
+                            const nextList = isActive
+                              ? activeList.filter((el) => el !== item.id)
+                              : [...activeList, item.id];
+                            onUpdateSettings({
+                              ...settings,
+                              floatingElementsMode: 'custom',
+                              floatingElements: nextList,
+                            });
+                          }}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'text-white border-white/25'
+                              : 'text-white/55 border-white/10 bg-white/4 hover:text-white hover:bg-white/8'
+                          }`}
+                          style={
+                            isActive
+                              ? { backgroundColor: theme.uiAccentSoft, borderColor: theme.uiBorderAccent }
+                              : undefined
+                          }
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: item.color, opacity: isActive ? 1 : 0.45 }}
+                          />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

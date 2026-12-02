@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { FestiveThemeConfig } from './festiveThemes';
 import { createRedEnvelopeTexture } from './proceduralTextures';
-import type { DrawPhase, PrizeTier } from '../types/lottery';
+import type { DrawPhase, FloatingElementType, PrizeTier } from '../types/lottery';
 
 // Pre-allocated math helpers for zero-GC per-frame updates
 const _dummy = new THREE.Object3D();
@@ -13,6 +13,7 @@ export interface ParticleSystemsRig {
   triggerClimaxExplosion: (theme: FestiveThemeConfig, tier: PrizeTier) => void;
   launchSingleFirework: (theme: FestiveThemeConfig) => void;
   applyTheme: (theme: FestiveThemeConfig) => void;
+  setEnabledElements: (elements: FloatingElementType[]) => void;
   dispose: () => void;
 }
 
@@ -42,14 +43,174 @@ function createChineseGoldCoinGeometry(): THREE.ExtrudeGeometry {
   return geo;
 }
 
+// 3 Distinct 3D Fish Silhouettes (+X nose -> -X forked tail)
+function createFishGeometry(variant: 0 | 1 | 2): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  if (variant === 0) {
+    // Variant 0: Sleek Koi / 流光锦鲤
+    s.moveTo(0.32, 0.0);
+    s.bezierCurveTo(0.22, 0.14, 0.05, 0.16, -0.08, 0.08);
+    s.lineTo(-0.24, 0.15);
+    s.quadraticCurveTo(-0.34, 0.12, -0.27, 0.0);
+    s.quadraticCurveTo(-0.34, -0.12, -0.24, -0.15);
+    s.lineTo(-0.08, -0.07);
+    s.bezierCurveTo(0.06, -0.13, 0.22, -0.11, 0.32, 0.0);
+  } else if (variant === 1) {
+    // Variant 1: Graceful Angelfish / 星海神仙鱼
+    s.moveTo(0.24, 0.0);
+    s.bezierCurveTo(0.14, 0.14, 0.02, 0.28, -0.1, 0.24);
+    s.quadraticCurveTo(-0.06, 0.1, -0.14, 0.04);
+    s.lineTo(-0.28, 0.11);
+    s.quadraticCurveTo(-0.23, 0.0, -0.28, -0.11);
+    s.lineTo(-0.14, -0.04);
+    s.quadraticCurveTo(-0.06, -0.1, -0.1, -0.24);
+    s.bezierCurveTo(0.02, -0.26, 0.14, -0.13, 0.24, 0.0);
+  } else {
+    // Variant 2: Reef Tropical Butterflyfish / 珊瑚小鱼
+    s.moveTo(0.26, 0.01);
+    s.bezierCurveTo(0.16, 0.19, -0.02, 0.2, -0.13, 0.08);
+    s.lineTo(-0.25, 0.16);
+    s.bezierCurveTo(-0.3, 0.06, -0.3, -0.06, -0.25, -0.16);
+    s.lineTo(-0.13, -0.08);
+    s.bezierCurveTo(-0.02, -0.19, 0.16, -0.16, 0.26, 0.01);
+  }
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.04,
+    bevelEnabled: true,
+    bevelThickness: 0.024,
+    bevelSize: 0.018,
+    bevelSegments: 3,
+    curveSegments: 18,
+  });
+  geo.center();
+  return geo;
+}
+
+// 3 Distinct 3D Butterfly Silhouettes (symmetric around X=0, +Z forward after rotateX)
+function createButterflyGeometry(variant: 0 | 1 | 2): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  if (variant === 0) {
+    // Variant 0: Swallowtail / 凤尾蝶
+    s.moveTo(0.0, 0.14);
+    s.bezierCurveTo(0.12, 0.32, 0.38, 0.34, 0.38, 0.12);
+    s.bezierCurveTo(0.36, -0.02, 0.22, -0.04, 0.15, -0.05);
+    s.bezierCurveTo(0.27, -0.12, 0.26, -0.28, 0.14, -0.34);
+    s.lineTo(0.08, -0.23);
+    s.quadraticCurveTo(0.03, -0.24, 0.0, -0.18);
+    s.quadraticCurveTo(-0.03, -0.24, -0.08, -0.23);
+    s.lineTo(-0.14, -0.34);
+    s.bezierCurveTo(-0.26, -0.28, -0.27, -0.12, -0.15, -0.05);
+    s.bezierCurveTo(-0.22, -0.04, -0.36, -0.02, -0.38, 0.12);
+    s.bezierCurveTo(-0.38, 0.34, -0.12, 0.32, 0.0, 0.14);
+  } else if (variant === 1) {
+    // Variant 1: Royal Morpho / 皇室闪蝶
+    s.moveTo(0.0, 0.12);
+    s.bezierCurveTo(0.16, 0.3, 0.4, 0.26, 0.36, 0.04);
+    s.bezierCurveTo(0.33, -0.06, 0.22, -0.06, 0.18, -0.07);
+    s.bezierCurveTo(0.29, -0.14, 0.24, -0.3, 0.08, -0.25);
+    s.quadraticCurveTo(0.02, -0.21, 0.0, -0.16);
+    s.quadraticCurveTo(-0.02, -0.21, -0.08, -0.25);
+    s.bezierCurveTo(-0.24, -0.3, -0.29, -0.14, -0.18, -0.07);
+    s.bezierCurveTo(-0.22, -0.06, -0.33, -0.06, -0.36, 0.04);
+    s.bezierCurveTo(-0.4, 0.26, -0.16, 0.3, 0.0, 0.12);
+  } else {
+    // Variant 2: Fairy Lacewing / 星璇仙蝶
+    s.moveTo(0.0, 0.11);
+    s.bezierCurveTo(0.15, 0.34, 0.42, 0.32, 0.34, 0.07);
+    s.bezierCurveTo(0.27, -0.02, 0.16, -0.03, 0.12, -0.04);
+    s.bezierCurveTo(0.24, -0.1, 0.21, -0.24, 0.07, -0.22);
+    s.lineTo(0.0, -0.15);
+    s.lineTo(-0.07, -0.22);
+    s.bezierCurveTo(-0.21, -0.24, -0.24, -0.1, -0.12, -0.04);
+    s.bezierCurveTo(-0.16, -0.03, -0.27, -0.02, -0.34, 0.07);
+    s.bezierCurveTo(-0.42, 0.32, -0.15, 0.34, 0.0, 0.11);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geo.center();
+  geo.rotateX(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Sculpted 3D Double-Sided Faceted Celestial Star (4-point / 5-point / 8-point)
+function createFacetedStarGeometry(
+  points: number,
+  outerR: number,
+  innerR: number,
+  depth: number,
+  alternateLong = false
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+
+  const frontApex = new THREE.Vector3(0, 0, depth);
+  const backApex = new THREE.Vector3(0, 0, -depth);
+  const ring: THREE.Vector3[] = [];
+  const totalVerts = points * 2;
+
+  for (let i = 0; i < totalVerts; i++) {
+    const a = (i / totalVerts) * Math.PI * 2 + Math.PI / 2;
+    const isOuter = i % 2 === 0;
+    let r = isOuter ? outerR : innerR;
+    if (alternateLong && isOuter && (i / 2) % 2 === 1) {
+      r *= 0.72;
+    }
+    ring.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0));
+  }
+
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const norm = new THREE.Vector3();
+  const cent = new THREE.Vector3();
+
+  const pushTri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    norm.crossVectors(ab, ac).normalize();
+    cent.copy(a).add(b).add(c).divideScalar(3);
+
+    let v1 = b;
+    let v2 = c;
+    if (norm.dot(cent) < 0) {
+      v1 = c;
+      v2 = b;
+      norm.negate();
+    }
+    positions.push(a.x, a.y, a.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+    normals.push(norm.x, norm.y, norm.z, norm.x, norm.y, norm.z, norm.x, norm.y, norm.z);
+  };
+
+  for (let i = 0; i < totalVerts; i++) {
+    const next = (i + 1) % totalVerts;
+    pushTri(frontApex, ring[i], ring[next]);
+    pushTri(backApex, ring[next], ring[i]);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  return geo;
+}
+
 export function buildParticleSystems(
   initialTheme: FestiveThemeConfig,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  initialElements: FloatingElementType[] = initialTheme.defaultFloatingElements
 ): ParticleSystemsRig {
   const group = new THREE.Group();
   const disposables: { dispose: () => void }[] = [];
 
   let currentTheme = initialTheme;
+  const activeElements = new Set<FloatingElementType>(initialElements);
+  const sharedTimeUniform = { value: 0 };
 
   const fillPaletteColors = (arr: Float32Array, count: number, palette: string[]) => {
     for (let i = 0; i < count; i++) {
@@ -306,12 +467,12 @@ export function buildParticleSystems(
   const coinCount = 56;
   const coinGeo = createChineseGoldCoinGeometry();
   const coinMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(initialTheme.metalPrimaryHex),
-    emissive: new THREE.Color(initialTheme.skyAuraHex),
-    emissiveIntensity: 0.25,
-    roughness: 0.16,
+    color: new THREE.Color('#FBBF24'),
+    emissive: new THREE.Color('#B45309'),
+    emissiveIntensity: 0.28,
+    roughness: 0.14,
     metalness: 0.96,
-    clearcoat: 0.6,
+    clearcoat: 0.75,
   });
   const coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, coinCount);
   coinMesh.frustumCulled = false;
@@ -374,6 +535,257 @@ export function buildParticleSystems(
 
   group.add(envMesh);
   disposables.push(envTex, envGeo, envFaceMat, envEdgeMat);
+
+  // =========================================================================
+  // 6B. Orbiting 3D Luminous Fish School (星海灵动游鱼 — 3种鱼型)
+  // =========================================================================
+  const FISH_COLORS = ['#38BDF8', '#22D3EE', '#60A5FA', '#818CF8', '#34D399', '#F472B6', '#FBBF24', '#A5F3FC'];
+  const fishMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#FFFFFF'),
+    emissive: new THREE.Color('#0EA5E9'),
+    emissiveIntensity: 0.16,
+    roughness: 0.12,
+    metalness: 0.36,
+    iridescence: 1.0,
+    clearcoat: 0.95,
+  });
+  fishMat.customProgramCacheKey = () => 'fish_swim_wave_v1';
+  fishMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float instPhase = instanceMatrix[3][0] * 1.7 + instanceMatrix[3][2] * 2.3;
+        #else
+          float instPhase = 0.0;
+        #endif
+        float swimWave = sin(uTime * 6.8 + instPhase - transformed.x * 8.5) * smoothstep(0.12, -0.32, transformed.x) * 0.075;
+        transformed.z += swimWave;`
+      );
+  };
+  disposables.push(fishMat);
+
+  const fishPerVariant = 12;
+  const fishGeos = [createFishGeometry(0), createFishGeometry(1), createFishGeometry(2)];
+  const fishMeshes: THREE.InstancedMesh[] = [];
+  const fishMeta: {
+    variant: number;
+    idxInMesh: number;
+    angle: number;
+    radius: number;
+    yBase: number;
+    speed: number;
+    scale: number;
+    phase: number;
+    burstVelY: number;
+    burstVelR: number;
+    burstOffsetY: number;
+    burstOffsetR: number;
+  }[] = [];
+
+  fishGeos.forEach((geo, vIdx) => {
+    const mesh = new THREE.InstancedMesh(geo, fishMat, fishPerVariant);
+    mesh.frustumCulled = false;
+    for (let i = 0; i < fishPerVariant; i++) {
+      const globalIdx = vIdx * fishPerVariant + i;
+      _color.set(FISH_COLORS[globalIdx % FISH_COLORS.length]);
+      mesh.setColorAt(i, _color);
+      fishMeta.push({
+        variant: vIdx,
+        idxInMesh: i,
+        angle: (globalIdx / (fishPerVariant * 3)) * Math.PI * 2,
+        radius: 4.1 + (globalIdx % 5) * 0.58,
+        yBase: ((globalIdx % 7) - 3) * 0.68,
+        speed: 0.42 + (globalIdx % 4) * 0.11,
+        scale: 0.78 + (globalIdx % 3) * 0.22,
+        phase: globalIdx * 0.85,
+        burstVelY: 0,
+        burstVelR: 0,
+        burstOffsetY: 0,
+        burstOffsetR: 0,
+      });
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+    fishMeshes.push(mesh);
+    disposables.push(geo);
+  });
+
+  // =========================================================================
+  // 6C. Orbiting 3D Fluttering Iridescent Butterflies (幻境翩跹彩蝶 — 3种蝶型)
+  // =========================================================================
+  const BUTTERFLY_COLORS = ['#E879F9', '#C084FC', '#A855F7', '#F472B6', '#818CF8', '#38BDF8', '#FDE047', '#FB7185'];
+  const butterflyMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#FFFFFF'),
+    emissive: new THREE.Color('#A855F7'),
+    emissiveIntensity: 0.18,
+    roughness: 0.16,
+    metalness: 0.38,
+    iridescence: 1.0,
+    clearcoat: 0.92,
+    side: THREE.DoubleSide,
+  });
+  butterflyMat.customProgramCacheKey = () => 'butterfly_wing_flap_v1';
+  butterflyMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float instPhase = instanceMatrix[3][0] * 1.9 + instanceMatrix[3][2] * 2.1;
+        #else
+          float instPhase = 0.0;
+        #endif
+        float flap = sin(uTime * 11.5 + instPhase);
+        float wingSpan = abs(transformed.x);
+        float flapFactor = smoothstep(0.025, 0.24, wingSpan);
+        float flapAngle = flap * 0.66 * flapFactor;
+        transformed.x = transformed.x * cos(flapAngle);
+        transformed.y = transformed.y + wingSpan * sin(flapAngle) * 0.88;`
+      );
+  };
+  disposables.push(butterflyMat);
+
+  const bflyPerVariant = 12;
+  const bflyGeos = [createButterflyGeometry(0), createButterflyGeometry(1), createButterflyGeometry(2)];
+  const butterflyMeshes: THREE.InstancedMesh[] = [];
+  const butterflyMeta: {
+    variant: number;
+    idxInMesh: number;
+    angle: number;
+    radius: number;
+    yBase: number;
+    speed: number;
+    scale: number;
+    phase: number;
+    burstVelY: number;
+    burstVelR: number;
+    burstOffsetY: number;
+    burstOffsetR: number;
+  }[] = [];
+
+  bflyGeos.forEach((geo, vIdx) => {
+    const mesh = new THREE.InstancedMesh(geo, butterflyMat, bflyPerVariant);
+    mesh.frustumCulled = false;
+    for (let i = 0; i < bflyPerVariant; i++) {
+      const globalIdx = vIdx * bflyPerVariant + i;
+      _color.set(BUTTERFLY_COLORS[globalIdx % BUTTERFLY_COLORS.length]);
+      mesh.setColorAt(i, _color);
+      butterflyMeta.push({
+        variant: vIdx,
+        idxInMesh: i,
+        angle: (globalIdx / (bflyPerVariant * 3)) * Math.PI * 2 + 0.2,
+        radius: 4.15 + (globalIdx % 4) * 0.62,
+        yBase: ((globalIdx % 6) - 2.5) * 0.72,
+        speed: 0.36 + (globalIdx % 5) * 0.09,
+        scale: 0.82 + (globalIdx % 3) * 0.2,
+        phase: globalIdx * 1.1,
+        burstVelY: 0,
+        burstVelR: 0,
+        burstOffsetY: 0,
+        burstOffsetR: 0,
+      });
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+    butterflyMeshes.push(mesh);
+    disposables.push(geo);
+  });
+
+  // =========================================================================
+  // 6D. Orbiting 3D Faceted Celestial Stars (玄曜璀璨星辰 — 四芒/五角/八角星)
+  // =========================================================================
+  const STAR_COLORS = ['#FDE047', '#F8FAFC', '#FBBF24', '#CBD5E1', '#38BDF8', '#E879F9', '#FB7185'];
+  const starMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#FFFFFF'),
+    emissive: new THREE.Color('#FDE047'),
+    emissiveIntensity: 0.16,
+    roughness: 0.1,
+    metalness: 0.92,
+    iridescence: 0.5,
+    clearcoat: 0.95,
+    flatShading: true,
+  });
+  disposables.push(starMat);
+
+  const starPerVariant = 16;
+  const starGeos = [
+    createFacetedStarGeometry(4, 0.33, 0.095, 0.085, false),
+    createFacetedStarGeometry(5, 0.29, 0.125, 0.085, false),
+    createFacetedStarGeometry(8, 0.31, 0.125, 0.075, true),
+  ];
+  const starMeshes: THREE.InstancedMesh[] = [];
+  const starMeta: {
+    variant: number;
+    idxInMesh: number;
+    angle: number;
+    radius: number;
+    yBase: number;
+    speed: number;
+    scale: number;
+    phase: number;
+    burstVelY: number;
+    burstVelR: number;
+    burstOffsetY: number;
+    burstOffsetR: number;
+  }[] = [];
+
+  starGeos.forEach((geo, vIdx) => {
+    const mesh = new THREE.InstancedMesh(geo, starMat, starPerVariant);
+    mesh.frustumCulled = false;
+    for (let i = 0; i < starPerVariant; i++) {
+      const globalIdx = vIdx * starPerVariant + i;
+      _color.set(STAR_COLORS[globalIdx % STAR_COLORS.length]);
+      mesh.setColorAt(i, _color);
+      starMeta.push({
+        variant: vIdx,
+        idxInMesh: i,
+        angle: (globalIdx / (starPerVariant * 3)) * Math.PI * 2,
+        radius: 4.05 + (globalIdx % 5) * 0.62,
+        yBase: ((globalIdx % 7) - 3) * 0.74,
+        speed: 0.32 + (globalIdx % 4) * 0.09,
+        scale: 0.72 + (globalIdx % 3) * 0.24,
+        phase: globalIdx * 0.75,
+        burstVelY: 0,
+        burstVelR: 0,
+        burstOffsetY: 0,
+        burstOffsetR: 0,
+      });
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+    starMeshes.push(mesh);
+    disposables.push(geo);
+  });
+
+  const syncElementVisibility = () => {
+    coinMesh.visible = activeElements.has('coins');
+    envMesh.visible = activeElements.has('envelopes');
+    const showFish = activeElements.has('fish');
+    fishMeshes.forEach((m) => {
+      m.visible = showFish;
+    });
+    const showButterflies = activeElements.has('butterflies');
+    butterflyMeshes.forEach((m) => {
+      m.visible = showButterflies;
+    });
+    const showStars = activeElements.has('stars');
+    starMeshes.forEach((m) => {
+      m.visible = showStars;
+    });
+  };
+  syncElementVisibility();
+
+  const setEnabledElements = (elements: FloatingElementType[]) => {
+    activeElements.clear();
+    elements.forEach((el) => activeElements.add(el));
+    syncElementVisibility();
+  };
 
   // =========================================================================
   // 7. Multi-Stage 3D Fireworks Engine
@@ -608,13 +1020,35 @@ export function buildParticleSystems(
     shockProgress = 0;
     shockMat.color.set(theme.metalPrimaryHex);
 
-    for (let i = 0; i < coinCount; i++) {
-      coinOrbitMeta[i].burstVelY = (Math.random() - 0.15) * 7.5;
-      coinOrbitMeta[i].burstVelR = 3.2 + Math.random() * 4.2;
+    if (activeElements.has('coins')) {
+      for (let i = 0; i < coinCount; i++) {
+        coinOrbitMeta[i].burstVelY = (Math.random() - 0.15) * 7.5;
+        coinOrbitMeta[i].burstVelR = 3.2 + Math.random() * 4.2;
+      }
     }
-    for (let i = 0; i < envCount; i++) {
-      envMeta[i].burstVelY = (Math.random() - 0.1) * 6.0;
-      envMeta[i].burstVelR = 2.6 + Math.random() * 3.5;
+    if (activeElements.has('envelopes')) {
+      for (let i = 0; i < envCount; i++) {
+        envMeta[i].burstVelY = (Math.random() - 0.1) * 6.0;
+        envMeta[i].burstVelR = 2.6 + Math.random() * 3.5;
+      }
+    }
+    if (activeElements.has('fish')) {
+      for (let i = 0; i < fishMeta.length; i++) {
+        fishMeta[i].burstVelY = (Math.random() - 0.2) * 6.5;
+        fishMeta[i].burstVelR = 3.0 + Math.random() * 4.0;
+      }
+    }
+    if (activeElements.has('butterflies')) {
+      for (let i = 0; i < butterflyMeta.length; i++) {
+        butterflyMeta[i].burstVelY = 1.5 + Math.random() * 6.0;
+        butterflyMeta[i].burstVelR = 2.8 + Math.random() * 3.8;
+      }
+    }
+    if (activeElements.has('stars')) {
+      for (let i = 0; i < starMeta.length; i++) {
+        starMeta[i].burstVelY = (Math.random() - 0.15) * 7.2;
+        starMeta[i].burstVelR = 3.4 + Math.random() * 4.2;
+      }
     }
 
     spawnFireworkBurstAt(0, 0.2, 0, 280, 9.2, theme.fireworkPalette, true);
@@ -645,8 +1079,6 @@ export function buildParticleSystems(
 
     fountainMat.uniforms.uGoldColor.value.set(theme.metalPrimaryHex);
     fountainMat.uniforms.uCoreColor.value.set(theme.coreInnerHex);
-    coinMat.color.set(theme.metalPrimaryHex);
-    coinMat.emissive.set(theme.skyAuraHex);
     shockMat.color.set(theme.metalPrimaryHex);
   };
 
@@ -675,63 +1107,164 @@ export function buildParticleSystems(
     vortexMat.uniforms.uTime.value = elapsed;
     vortexMat.uniforms.uCharge.value = chargeSmooth;
 
+    sharedTimeUniform.value = elapsed;
+
     // Update 3D Chinese Gold Coins (方孔金币)
-    for (let i = 0; i < coinCount; i++) {
-      const m = coinOrbitMeta[i];
-      m.angle += safeDt * m.speed * (1 + chargeSmooth * 5.8);
+    if (activeElements.has('coins')) {
+      for (let i = 0; i < coinCount; i++) {
+        const m = coinOrbitMeta[i];
+        m.angle += safeDt * m.speed * (1 + chargeSmooth * 5.8);
 
-      m.burstOffsetY += m.burstVelY * safeDt;
-      m.burstVelY *= Math.pow(0.18, safeDt);
-      m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
+        m.burstOffsetY += m.burstVelY * safeDt;
+        m.burstVelY *= Math.pow(0.18, safeDt);
+        m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
 
-      m.burstOffsetR += m.burstVelR * safeDt;
-      m.burstVelR *= Math.pow(0.2, safeDt);
-      m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
+        m.burstOffsetR += m.burstVelR * safeDt;
+        m.burstVelR *= Math.pow(0.2, safeDt);
+        m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
 
-      const radialPull = 1 - chargeSmooth * 0.32;
-      const r = m.radius * radialPull + m.burstOffsetR;
-      const y = m.yBase + Math.sin(elapsed * 1.9 + i) * 0.35 + m.burstOffsetY;
+        const radialPull = 1 - chargeSmooth * 0.32;
+        const r = m.radius * radialPull + m.burstOffsetR;
+        const y = m.yBase + Math.sin(elapsed * 1.9 + i) * 0.35 + m.burstOffsetY;
 
-      _dummy.position.set(
-        Math.cos(m.angle) * r,
-        y + Math.sin(m.angle) * m.tilt * r * 0.28,
-        Math.sin(m.angle) * r
-      );
-      _dummy.rotation.set(elapsed * 1.8 + i, m.angle + elapsed * 1.2, elapsed * 0.9);
-      _dummy.scale.setScalar(m.scale * (1 + chargeSmooth * 0.22));
-      _dummy.updateMatrix();
-      coinMesh.setMatrixAt(i, _dummy.matrix);
+        _dummy.position.set(
+          Math.cos(m.angle) * r,
+          y + Math.sin(m.angle) * m.tilt * r * 0.28,
+          Math.sin(m.angle) * r
+        );
+        _dummy.rotation.set(elapsed * 1.8 + i, m.angle + elapsed * 1.2, elapsed * 0.9);
+        _dummy.scale.setScalar(m.scale * (1 + chargeSmooth * 0.22));
+        _dummy.updateMatrix();
+        coinMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      coinMesh.instanceMatrix.needsUpdate = true;
     }
-    coinMesh.instanceMatrix.needsUpdate = true;
 
     // Update 3D Red Envelopes (烫金红包)
-    for (let i = 0; i < envCount; i++) {
-      const m = envMeta[i];
-      m.angle -= safeDt * m.speed * (1 + chargeSmooth * 3.8);
+    if (activeElements.has('envelopes')) {
+      for (let i = 0; i < envCount; i++) {
+        const m = envMeta[i];
+        m.angle -= safeDt * m.speed * (1 + chargeSmooth * 3.8);
 
-      m.burstOffsetY += m.burstVelY * safeDt;
-      m.burstVelY *= Math.pow(0.18, safeDt);
-      m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
+        m.burstOffsetY += m.burstVelY * safeDt;
+        m.burstVelY *= Math.pow(0.18, safeDt);
+        m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
 
-      m.burstOffsetR += m.burstVelR * safeDt;
-      m.burstVelR *= Math.pow(0.22, safeDt);
-      m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
+        m.burstOffsetR += m.burstVelR * safeDt;
+        m.burstVelR *= Math.pow(0.22, safeDt);
+        m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
 
-      const radialPull = 1 - chargeSmooth * 0.26;
-      const r = m.radius * radialPull + m.burstOffsetR;
-      const y = m.yBase + Math.cos(elapsed * 1.5 + i * 0.8) * 0.38 + m.burstOffsetY;
+        const radialPull = 1 - chargeSmooth * 0.26;
+        const r = m.radius * radialPull + m.burstOffsetR;
+        const y = m.yBase + Math.cos(elapsed * 1.5 + i * 0.8) * 0.38 + m.burstOffsetY;
 
-      _dummy.position.set(Math.cos(m.angle) * r, y, Math.sin(m.angle) * r);
-      _dummy.rotation.set(
-        Math.sin(elapsed * 1.4 + i) * 0.18,
-        -m.angle + Math.PI / 2 + Math.sin(elapsed * 1.1 + i) * 0.28,
-        Math.cos(elapsed * 1.6 + i) * 0.14
-      );
-      _dummy.scale.setScalar(m.scale);
-      _dummy.updateMatrix();
-      envMesh.setMatrixAt(i, _dummy.matrix);
+        _dummy.position.set(Math.cos(m.angle) * r, y, Math.sin(m.angle) * r);
+        _dummy.rotation.set(
+          Math.sin(elapsed * 1.4 + i) * 0.18,
+          -m.angle + Math.PI / 2 + Math.sin(elapsed * 1.1 + i) * 0.28,
+          Math.cos(elapsed * 1.6 + i) * 0.14
+        );
+        _dummy.scale.setScalar(m.scale);
+        _dummy.updateMatrix();
+        envMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      envMesh.instanceMatrix.needsUpdate = true;
     }
-    envMesh.instanceMatrix.needsUpdate = true;
+
+    // Update 3D Swimming Fish (星海游鱼)
+    if (activeElements.has('fish')) {
+      for (let i = 0; i < fishMeta.length; i++) {
+        const m = fishMeta[i];
+        m.angle += safeDt * m.speed * (1 + chargeSmooth * 4.5);
+
+        m.burstOffsetY += m.burstVelY * safeDt;
+        m.burstVelY *= Math.pow(0.18, safeDt);
+        m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
+
+        m.burstOffsetR += m.burstVelR * safeDt;
+        m.burstVelR *= Math.pow(0.2, safeDt);
+        m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
+
+        const radialPull = 1 - chargeSmooth * 0.28;
+        const r = m.radius * radialPull + Math.sin(elapsed * 1.6 + m.phase) * 0.25 + m.burstOffsetR;
+        const diveSlope = Math.cos(elapsed * 1.8 + m.phase) * 0.45;
+        const y = m.yBase + Math.sin(elapsed * 1.8 + m.phase) * 0.45 + m.burstOffsetY;
+
+        _dummy.position.set(Math.cos(m.angle) * r, y, Math.sin(m.angle) * r);
+        // Orient +X head along counterclockwise orbital tangent (-sin, 0, cos)
+        _dummy.rotation.set(0.08 * Math.sin(elapsed * 2 + m.phase), -m.angle - Math.PI / 2, diveSlope * 0.35);
+        _dummy.scale.setScalar(m.scale * (1 + chargeSmooth * 0.18));
+        _dummy.updateMatrix();
+        fishMeshes[m.variant].setMatrixAt(m.idxInMesh, _dummy.matrix);
+      }
+      fishMeshes.forEach((mesh) => {
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    // Update 3D Fluttering Butterflies (幻境蝴蝶)
+    if (activeElements.has('butterflies')) {
+      for (let i = 0; i < butterflyMeta.length; i++) {
+        const m = butterflyMeta[i];
+        m.angle -= safeDt * m.speed * (1 + chargeSmooth * 4.2);
+
+        m.burstOffsetY += m.burstVelY * safeDt;
+        m.burstVelY *= Math.pow(0.18, safeDt);
+        m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
+
+        m.burstOffsetR += m.burstVelR * safeDt;
+        m.burstVelR *= Math.pow(0.2, safeDt);
+        m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
+
+        const radialPull = 1 - chargeSmooth * 0.28;
+        const r = m.radius * radialPull + Math.cos(elapsed * 1.9 + m.phase) * 0.3 + m.burstOffsetR;
+        const y = m.yBase + Math.sin(elapsed * 2.6 + m.phase) * 0.48 + m.burstOffsetY;
+
+        _dummy.position.set(Math.cos(m.angle) * r, y, Math.sin(m.angle) * r);
+        // Orient +Z head along clockwise tangent (sin, 0, -cos) with graceful bank tilt
+        _dummy.rotation.set(
+          -0.25 + Math.sin(elapsed * 2.4 + m.phase) * 0.18,
+          -m.angle + Math.PI,
+          Math.cos(elapsed * 2.1 + m.phase) * 0.22
+        );
+        _dummy.scale.setScalar(m.scale * (1 + chargeSmooth * 0.2));
+        _dummy.updateMatrix();
+        butterflyMeshes[m.variant].setMatrixAt(m.idxInMesh, _dummy.matrix);
+      }
+      butterflyMeshes.forEach((mesh) => {
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    // Update 3D Faceted Celestial Stars (璀璨星星)
+    if (activeElements.has('stars')) {
+      for (let i = 0; i < starMeta.length; i++) {
+        const m = starMeta[i];
+        m.angle += safeDt * m.speed * (1 + chargeSmooth * 5.0);
+
+        m.burstOffsetY += m.burstVelY * safeDt;
+        m.burstVelY *= Math.pow(0.18, safeDt);
+        m.burstOffsetY = THREE.MathUtils.damp(m.burstOffsetY, 0, 2.2, safeDt);
+
+        m.burstOffsetR += m.burstVelR * safeDt;
+        m.burstVelR *= Math.pow(0.2, safeDt);
+        m.burstOffsetR = THREE.MathUtils.damp(m.burstOffsetR, 0, 2.5, safeDt);
+
+        const radialPull = 1 - chargeSmooth * 0.3;
+        const r = m.radius * radialPull + m.burstOffsetR;
+        const y = m.yBase + Math.sin(elapsed * 1.5 + m.phase) * 0.4 + m.burstOffsetY;
+        const twinkle = 0.84 + 0.26 * Math.sin(elapsed * 3.8 + m.phase * 2.0);
+
+        _dummy.position.set(Math.cos(m.angle) * r, y, Math.sin(m.angle) * r);
+        _dummy.rotation.set(elapsed * 0.9 + m.phase, elapsed * 1.35 + m.angle, elapsed * 0.75);
+        _dummy.scale.setScalar(m.scale * twinkle * (1 + chargeSmooth * 0.24));
+        _dummy.updateMatrix();
+        starMeshes[m.variant].setMatrixAt(m.idxInMesh, _dummy.matrix);
+      }
+      starMeshes.forEach((mesh) => {
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
 
     // Pending firework bursts
     for (let i = pendingBursts.length - 1; i >= 0; i--) {
@@ -821,6 +1354,7 @@ export function buildParticleSystems(
     triggerClimaxExplosion,
     launchSingleFirework,
     applyTheme,
+    setEnabledElements,
     dispose,
   };
 }

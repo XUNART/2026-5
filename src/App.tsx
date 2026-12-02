@@ -58,6 +58,11 @@ function loadInitialState(): PersistedState {
               : 'TOOLHOOT',
           showIdlePrizesPanel: parsed.settings?.showIdlePrizesPanel ?? true,
           showIdleWinnersPanel: parsed.settings?.showIdleWinnersPanel ?? true,
+          floatingElementsMode:
+            parsed.settings?.floatingElementsMode === 'custom' ? 'custom' : 'auto',
+          floatingElements: Array.isArray(parsed.settings?.floatingElements)
+            ? parsed.settings.floatingElements
+            : ['coins', 'envelopes'],
         },
       };
     }
@@ -79,6 +84,8 @@ function loadInitialState(): PersistedState {
       brandName: 'TOOLHOOT',
       showIdlePrizesPanel: true,
       showIdleWinnersPanel: true,
+      floatingElementsMode: 'auto',
+      floatingElements: ['coins', 'envelopes'],
     },
   };
 }
@@ -192,6 +199,14 @@ export default function App() {
   const totalRemainingPrizes = useMemo(
     () => prizes.reduce((sum, p) => sum + p.remainingCount, 0),
     [prizes]
+  );
+
+  const effectiveFloatingElements = useMemo(
+    () =>
+      settings.floatingElementsMode === 'auto'
+        ? theme.defaultFloatingElements
+        : settings.floatingElements,
+    [settings.floatingElementsMode, settings.floatingElements, theme.defaultFloatingElements]
   );
 
   const startDraw = useCallback(() => {
@@ -372,6 +387,7 @@ export default function App() {
         candidates={eligibleParticipants.length > 0 ? eligibleParticipants : participants}
         rollingCandidate={rollingCandidate}
         brandName={settings.brandName}
+        floatingElements={effectiveFloatingElements}
       />
 
       {/* Minimal Top Bar matching clean spatial layout (Top-Left Info Pill + Top-Right 3 Circular Icon Buttons) */}

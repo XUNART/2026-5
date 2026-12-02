@@ -10,6 +10,8 @@ export type RitualSpeed = 'normal' | 'dramatic' | 'quick';
 
 export type PrizeTier = 'grand' | 'first' | 'second' | 'lucky';
 
+export type FloatingElementType = 'coins' | 'envelopes' | 'fish' | 'butterflies' | 'stars';
+
 export interface PrizeItem {
   id: string;
   name: string;
@@ -48,4 +50,6 @@ export interface LotterySettings {
   brandName: string;
   showIdlePrizesPanel: boolean;
   showIdleWinnersPanel: boolean;
+  floatingElementsMode: 'auto' | 'custom';
+  floatingElements: FloatingElementType[];
 }

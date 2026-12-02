@@ -1,4 +1,4 @@
-import type { FestiveThemeId, Participant, PrizeItem } from '../types/lottery';
+import type { FestiveThemeId, FloatingElementType, Participant, PrizeItem } from '../types/lottery';
 
 export interface FestiveThemeConfig {
   id: FestiveThemeId;
@@ -6,6 +6,7 @@ export interface FestiveThemeConfig {
   subtitle: string;
   greeting: string;
   themeSwatchHex: string;
+  defaultFloatingElements: FloatingElementType[];
   // Seamless Unified Cosmic Atmosphere
   skyTopHex: string;
   skyMidHex: string;
@@ -57,6 +58,7 @@ export const FESTIVE_THEMES: Record<FestiveThemeId, FestiveThemeConfig> = {
     subtitle: '朱红鎏金 · 鸿运盛典',
     greeting: '金玉满堂，鸿运当头',
     themeSwatchHex: '#EF4444',
+    defaultFloatingElements: ['coins', 'envelopes'],
     skyTopHex: '#1F0207',
     skyMidHex: '#630816',
     skyAuraHex: '#DC2626',
@@ -100,6 +102,7 @@ export const FESTIVE_THEMES: Record<FestiveThemeId, FestiveThemeConfig> = {
     subtitle: '沧海星辉 · 极光澄境',
     greeting: '星海万里，扶摇直上',
     themeSwatchHex: '#3B82F6',
+    defaultFloatingElements: ['fish'],
     skyTopHex: '#020A20',
     skyMidHex: '#0A255E',
     skyAuraHex: '#2563EB',
@@ -143,6 +146,7 @@ export const FESTIVE_THEMES: Record<FestiveThemeId, FestiveThemeConfig> = {
     subtitle: '紫气东来 · 霓虹星璇',
     greeting: '紫气东来，吉星高照',
     themeSwatchHex: '#A855F7',
+    defaultFloatingElements: ['butterflies'],
     skyTopHex: '#110326',
     skyMidHex: '#360B6E',
     skyAuraHex: '#9333EA',
@@ -186,6 +190,7 @@ export const FESTIVE_THEMES: Record<FestiveThemeId, FestiveThemeConfig> = {
     subtitle: '黑曜鎏金 · 暗夜极尊',
     greeting: '玄曜生辉，荣耀加冕',
     themeSwatchHex: '#18181B',
+    defaultFloatingElements: ['stars'],
     skyTopHex: '#000000',
     skyMidHex: '#0A0B10',
     skyAuraHex: '#272833',

@@ -14,6 +14,7 @@ import type {
   DrawMode,
   DrawPhase,
   FestiveThemeId,
+  FloatingElementType,
   Participant,
   PrizeTier,
 } from '../types/lottery';
@@ -32,6 +33,7 @@ interface LotteryCanvasProps {
   candidates: Participant[];
   rollingCandidate: Participant | null;
   brandName: string;
+  floatingElements: FloatingElementType[];
 }
 
 const _targetPos = new THREE.Vector3();
@@ -81,7 +83,7 @@ const BRAND_FLUID_GRADIENTS: Record<FestiveThemeId, string> = {
 };
 
 export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>(
-  ({ themeId, drawMode, phase, chargeProgress, candidates, rollingCandidate, brandName }, ref) => {
+  ({ themeId, drawMode, phase, chargeProgress, candidates, rollingCandidate, brandName, floatingElements }, ref) => {
     const mountRef = useRef<HTMLDivElement>(null);
     const nameTagRefs = useRef<(HTMLDivElement | null)[]>([]);
     const brandRef = useRef<HTMLDivElement>(null);
@@ -114,6 +116,7 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       drawMode,
       phase,
       chargeProgress,
+      floatingElements,
       resetRequested: false,
       viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1280,
       viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 720,
@@ -123,6 +126,7 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
     stateRef.current.drawMode = drawMode;
     stateRef.current.phase = phase;
     stateRef.current.chargeProgress = chargeProgress;
+    stateRef.current.floatingElements = floatingElements;
 
     const stageRef = useRef<CeremonialStageRig | null>(null);
     const particlesRef = useRef<ParticleSystemsRig | null>(null);
@@ -173,6 +177,11 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         coreLight.color.set(nextTheme.coreInnerHex);
       }
     }, [themeId]);
+
+    // Sync Active Floating 3D Elements
+    useEffect(() => {
+      particlesRef.current?.setEnabledElements(floatingElements);
+    }, [floatingElements]);
 
     useEffect(() => {
       const container = mountRef.current;
@@ -268,7 +277,7 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       scene.add(stage.root);
       stageRef.current = stage;
 
-      const particles = buildParticleSystems(initialTheme, maxAniso);
+      const particles = buildParticleSystems(initialTheme, maxAniso, stateRef.current.floatingElements);
       scene.add(particles.group);
       particlesRef.current = particles;
 
