@@ -10,7 +10,6 @@ export interface CeremonialStageRig {
   sphereModeGroup: THREE.Group;
   sphereCoreMesh: THREE.Mesh;
   sphereCageMesh: THREE.Group;
-  sphereInnerHalo: THREE.Mesh;
   crystalSwirlMesh: THREE.Mesh;
   innerBubbles: THREE.Mesh[];
   floatingShards: THREE.Group[];
@@ -33,8 +32,11 @@ export interface CeremonialStageRig {
     skyMat: THREE.ShaderMaterial;
     plasmaMat: THREE.ShaderMaterial;
     crystalTintMat: THREE.ShaderMaterial;
+    miniCoreOuterMat: THREE.ShaderMaterial;
     innerVolMat: THREE.ShaderMaterial;
     swirlMat: THREE.ShaderMaterial;
+    chargePoolMat: THREE.ShaderMaterial;
+    chargeVeilMat: THREE.ShaderMaterial;
     chargeSparksMat: THREE.ShaderMaterial;
     crystalEdgeMat: THREE.LineBasicMaterial;
     chargeRingMat: THREE.MeshBasicMaterial;
@@ -67,9 +69,10 @@ function createHaloGlowTexture(): THREE.CanvasTexture {
   const cy = size / 2;
 
   const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, size * 0.49);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-  grad.addColorStop(0.22, 'rgba(255, 255, 255, 0.56)');
-  grad.addColorStop(0.52, 'rgba(255, 255, 255, 0.20)');
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+  grad.addColorStop(0.24, 'rgba(255, 255, 255, 0.5)');
+  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.14)');
+  grad.addColorStop(0.8, 'rgba(255, 255, 255, 0.03)');
   grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
@@ -389,8 +392,8 @@ export function buildCeremonialStage(
     depthWrite: false,
   });
   const haloSprite = new THREE.Sprite(haloMat);
-  haloSprite.scale.set(6.4, 6.4, 1);
-  haloSprite.position.set(0, 0, -4.6);
+  haloSprite.scale.set(7.8, 7.8, 1);
+  haloSprite.position.set(0, 0, -5.2);
   root.add(haloSprite);
   disposables.push(haloTex, haloMat);
 
@@ -400,8 +403,8 @@ export function buildCeremonialStage(
   const sphereModeGroup = new THREE.Group();
   root.add(sphereModeGroup);
 
-  // 1A. 能量核心 (Pulsing Energy Core at center)
-  const coreGeo = new THREE.SphereGeometry(0.62, 36, 28);
+  // 1A. 能量核心 (High-Luminance White-Body Irregular Organic Fluid Core, Borderless)
+  const coreGeo = new THREE.SphereGeometry(0.64, 64, 48);
   const plasmaMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
@@ -414,15 +417,47 @@ export function buildCeremonialStage(
       varying vec3 vNormal;
       varying vec3 vViewDir;
       varying vec3 vPos;
+      varying float vFluidHeight;
       uniform float uTime;
       uniform float uCharge;
 
+      float fluidDisp(vec3 p, float t, float ch) {
+        vec3 n = normalize(p);
+        float w1 = sin(n.x * 4.1 + t * 2.2 + cos(n.y * 3.3 - t * 1.5));
+        float w2 = cos(n.y * 4.7 - t * 2.6 + sin(n.z * 3.8 + t * 1.9));
+        float w3 = sin(n.z * 5.2 + t * 2.9 - cos(n.x * 4.4 + t * 1.3));
+        float w4 = sin((n.x * 0.7 - n.y * 0.9 + n.z * 0.6) * 5.6 - t * 3.4);
+        float amp = 0.088 + ch * 0.068;
+        return (w1 * 0.34 + w2 * 0.28 + w3 * 0.22 + w4 * 0.16) * amp;
+      }
+
       void main() {
-        vPos = position;
-        float pulse = sin(position.x * 5.0 + uTime * 3.5) * cos(position.y * 5.0 - uTime * 3.0) * (0.015 + uCharge * 0.04);
-        vec3 displaced = position + normal * pulse;
-        vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
-        vNormal = normalize(normalMatrix * normal);
+        vec3 n = normalize(position);
+        float t = uTime * (1.0 + uCharge * 0.85);
+        float d0 = fluidDisp(n, t, uCharge);
+
+        // Compute tangent frame to estimate smooth perturbed normal on irregular fluid lobes
+        vec3 upRef = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        vec3 tangent = normalize(cross(upRef, n));
+        vec3 bitangent = normalize(cross(n, tangent));
+        float eps = 0.035;
+        vec3 nT = normalize(n + tangent * eps);
+        vec3 nB = normalize(n + bitangent * eps);
+        float dT = fluidDisp(nT, t, uCharge);
+        float dB = fluidDisp(nB, t, uCharge);
+
+        vec3 p0 = position + n * d0;
+        vec3 pT = (nT * length(position)) + nT * dT;
+        vec3 pB = (nB * length(position)) + nB * dB;
+        vec3 displacedNormal = normalize(cross(pT - p0, pB - p0));
+        if (dot(displacedNormal, n) < 0.0) {
+          displacedNormal = -displacedNormal;
+        }
+
+        vPos = p0;
+        vFluidHeight = d0;
+        vec4 mvPos = modelViewMatrix * vec4(p0, 1.0);
+        vNormal = normalize(normalMatrix * displacedNormal);
         vViewDir = normalize(-mvPos.xyz);
         gl_Position = projectionMatrix * mvPos;
       }
@@ -436,16 +471,30 @@ export function buildCeremonialStage(
       varying vec3 vNormal;
       varying vec3 vViewDir;
       varying vec3 vPos;
+      varying float vFluidHeight;
 
       void main() {
-        float ndv = max(0.0, dot(normalize(vNormal), normalize(vViewDir)));
-        float coreCenter = pow(ndv, 0.75);
-        float rimGlow = pow(1.0 - ndv, 2.2);
-        float turb = 0.5 + 0.5 * sin(vPos.y * 7.0 - uTime * 4.2 + sin(vPos.x * 6.0 + uTime * 2.5));
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(vViewDir);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
 
-        vec3 col = mix(uCoreColor, uGoldColor, coreCenter * 0.72 + turb * 0.22);
-        col = mix(col, uHighlightColor, pow(coreCenter, 2.4) * 0.55 + rimGlow * 0.25);
-        float boost = 0.85 + uCharge * 0.55;
+        // Liquid subsurface waves & bright fluid crests inside a luminous white body
+        float flow1 = sin(vPos.x * 7.5 + uTime * 3.2 + cos(vPos.y * 6.5 - uTime * 2.4));
+        float flow2 = cos(vPos.z * 8.0 - uTime * 2.8 + sin(vPos.x * 5.5 + uTime * 2.1));
+        float fluidBand = 0.5 + 0.5 * (flow1 * 0.55 + flow2 * 0.45);
+        float crest = smoothstep(-0.04, 0.09, vFluidHeight);
+
+        vec3 pearlValley = vec3(0.84, 0.93, 1.0);
+        vec3 pureWhite   = vec3(1.0, 1.0, 1.0);
+
+        float centerLum = pow(ndv, 0.55);
+        float rimGlow = pow(1.0 - ndv, 2.1);
+
+        // Subtle pearlescent liquid shading in valleys so irregular fluid motion reads sharply,
+        // while keeping the body unmistakably bright incandescent white
+        vec3 col = mix(pearlValley, pureWhite, clamp(centerLum * 0.72 + crest * 0.35 + fluidBand * 0.25, 0.0, 1.0));
+        col += pureWhite * rimGlow * 0.42;
+        float boost = 1.18 + uCharge * 0.48 + crest * 0.14;
         gl_FragColor = vec4(col * boost, 1.0);
       }
     `,
@@ -455,37 +504,30 @@ export function buildCeremonialStage(
   sphereModeGroup.add(sphereCoreMesh);
   disposables.push(coreGeo, plasmaMat);
 
-  // Core Halo Ring surrounding the golden orb
-  const innerHaloGeo = new THREE.TorusGeometry(0.92, 0.02, 14, 72);
-  const sphereInnerHalo = new THREE.Mesh(innerHaloGeo, emissiveTrimMat);
-  sphereInnerHalo.renderOrder = 2;
-  sphereModeGroup.add(sphereInnerHalo);
-  disposables.push(innerHaloGeo);
-
-  // Soft Additive Core Glow Sprite directly over the center sun
+  // Soft Pure-White Additive Core Glow Sprite framing the irregular white fluid core (no border ring)
   const coreGlowMat = new THREE.SpriteMaterial({
     map: haloTex,
-    color: new THREE.Color(initialTheme.metalPrimaryHex),
+    color: new THREE.Color('#FFFFFF'),
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const coreGlowSprite = new THREE.Sprite(coreGlowMat);
-  coreGlowSprite.scale.set(2.15, 2.15, 1);
+  coreGlowSprite.scale.set(1.88, 1.88, 1);
   coreGlowSprite.renderOrder = 2;
   sphereModeGroup.add(coreGlowSprite);
   disposables.push(coreGlowMat);
 
-  // 1B. 内部旋转能量星云壳 (Volumetric Energy Swirl Nebula inside the crystal)
-  const swirlGeo = new THREE.SphereGeometry(1.56, 32, 24);
+  // 1B. 内部旋转能量星云壳 (Subtle Iridescent Stardust Filaments inside the crystal)
+  const swirlGeo = new THREE.SphereGeometry(1.52, 36, 28);
   const swirlMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uCharge: { value: 0 },
-      uColorA: { value: new THREE.Color(initialTheme.crystalColors[0]) },
-      uColorB: { value: new THREE.Color(initialTheme.coreInnerHex) },
-      uColorC: { value: new THREE.Color(initialTheme.crystalColors[2]) },
+      uColorA: { value: new THREE.Color('#38BDF8') },
+      uColorB: { value: new THREE.Color('#FFFFFF') },
+      uColorC: { value: new THREE.Color('#E879F9') },
     },
     vertexShader: `
       varying vec3 vPos;
@@ -511,16 +553,18 @@ export function buildCeremonialStage(
 
       void main() {
         vec3 p = normalize(vPos);
-        float swirl1 = sin(p.x * 6.0 + p.y * 5.0 - uTime * (1.6 + uCharge * 3.0) + sin(p.z * 5.0 + uTime));
-        float swirl2 = cos(p.z * 7.0 - p.y * 4.5 + uTime * (1.3 + uCharge * 2.5));
-        float ribbons = pow(max(0.0, swirl1 * swirl2), 1.6);
+        float ang = atan(p.z, p.x);
+        float spiralA = sin(ang * 3.0 + p.y * 5.5 - uTime * (1.8 + uCharge * 3.2) + sin(p.x * 5.0));
+        float spiralB = cos(ang * 2.0 - p.y * 6.5 + uTime * (1.4 + uCharge * 2.6));
+        float ribbons = pow(max(0.0, spiralA * spiralB), 2.6);
+        float sparks = pow(max(0.0, sin(p.x * 18.0 + uTime * 2.0) * cos(p.y * 17.0 - uTime * 1.7) * sin(p.z * 16.0)), 6.0);
 
-        float fresnel = pow(1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewDir))), 1.6);
+        float fresnel = pow(1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewDir))), 2.2);
         vec3 gradCol = mix(uColorA, uColorC, p.x * 0.5 + 0.5);
-        gradCol = mix(gradCol, uColorB, ribbons * 0.85);
+        gradCol = mix(gradCol, uColorB, clamp(ribbons * 0.95 + sparks, 0.0, 1.0));
 
-        float alpha = (ribbons * 0.52 + fresnel * 0.14) * (0.65 + uCharge * 0.55);
-        gl_FragColor = vec4(gradCol * (1.2 + uCharge * 0.7), alpha);
+        float alpha = (ribbons * 0.34 + sparks * 0.65 + fresnel * 0.05) * (0.62 + uCharge * 0.52);
+        gl_FragColor = vec4(gradCol * (1.1 + uCharge * 0.55), alpha);
       }
     `,
     transparent: true,
@@ -533,41 +577,20 @@ export function buildCeremonialStage(
   sphereModeGroup.add(crystalSwirlMesh);
   disposables.push(swirlGeo, swirlMat);
 
-  // Inner Floating Micro Energy Bubbles inside crystal
+  // Kept empty so only the 3 uniform spherical mini-cores orbit cleanly outside the orb
   const innerBubbles: THREE.Mesh[] = [];
-  const bubbleGeo = new THREE.SphereGeometry(0.085, 14, 14);
-  const bubbleMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#FFFBEB'),
-    emissive: new THREE.Color(initialTheme.metalPrimaryHex),
-    emissiveIntensity: 0.9,
-    roughness: 0.08,
-    metalness: 0.1,
-    iridescence: 1.0,
-    transparent: true,
-    opacity: 0.9,
-  });
-  disposables.push(bubbleGeo, bubbleMat);
-  for (let i = 0; i < 8; i++) {
-    const b = new THREE.Mesh(bubbleGeo, bubbleMat);
-    const a = (i / 8) * Math.PI * 2;
-    b.position.set(Math.cos(a) * 1.15, ((i % 3) - 1) * 0.45, Math.sin(a) * 1.15);
-    b.scale.setScalar(0.65 + (i % 3) * 0.35);
-    b.renderOrder = 3;
-    sphereModeGroup.add(b);
-    innerBubbles.push(b);
-  }
 
-  // Inner Translucent Theme-Tinted Mist Refraction Volume (prevents any "hollow" look!)
+  // Inner Prismatic Refraction Volume (Flowing prism rim mist, keeping center clear for white fluid core)
   const innerVolGeo = new THREE.SphereGeometry(1.9, 36, 28);
   const innerVolMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uCharge: { value: 0 },
-      uColor1: { value: new THREE.Color(initialTheme.crystalColors[0]) },
-      uColor2: { value: new THREE.Color(initialTheme.crystalColors[1]) },
-      uColor3: { value: new THREE.Color(initialTheme.crystalColors[2]) },
-      uColor4: { value: new THREE.Color(initialTheme.crystalColors[3]) },
-      uCoreGlowColor: { value: new THREE.Color(initialTheme.coreInnerHex) },
+      uColor1: { value: new THREE.Color('#FF5E8A') },
+      uColor2: { value: new THREE.Color('#C048F7') },
+      uColor3: { value: new THREE.Color('#2DD4BF') },
+      uColor4: { value: new THREE.Color('#38BDF8') },
+      uCoreGlowColor: { value: new THREE.Color('#FFFFFF') },
       uDarkTint: { value: new THREE.Color(initialTheme.crystalDarkTintHex) },
       uObsidianFactor: { value: initialTheme.obsidianFactor },
     },
@@ -597,24 +620,28 @@ export function buildCeremonialStage(
       varying vec3 vViewDir;
       varying vec3 vLocalPos;
 
-      vec3 themeGrad(float t) {
-        float s = fract(t) * 4.0;
-        if (s < 1.0) return mix(uColor1, uColor2, s);
-        if (s < 2.0) return mix(uColor2, uColor3, s - 1.0);
-        if (s < 3.0) return mix(uColor3, uColor4, s - 2.0);
-        return mix(uColor4, uColor1, s - 3.0);
+      vec3 rainbowPrism(vec3 viewN, float t) {
+        vec3 roseCoral = vec3(1.0, 0.35, 0.56);
+        vec3 magenta   = vec3(0.86, 0.25, 0.85);
+        vec3 violet    = vec3(0.58, 0.32, 0.96);
+        vec3 aquaMint  = vec3(0.16, 0.88, 0.78);
+        vec3 skyCyan   = vec3(0.22, 0.76, 0.98);
+
+        float horiz = clamp(viewN.x * 0.5 + 0.5 + 0.14 * sin(t * 0.45), 0.0, 1.0);
+        float vert  = clamp(viewN.y * 0.5 + 0.5 + 0.14 * cos(t * 0.38), 0.0, 1.0);
+        vec3 leftSide = mix(violet, mix(magenta, roseCoral, vert), clamp(vert * 1.15, 0.0, 1.0));
+        vec3 rightSide = mix(aquaMint, skyCyan, vert);
+        return mix(leftSide, rightSide, smoothstep(0.22, 0.78, horiz));
       }
 
       void main() {
-        float ndv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+        vec3 N = normalize(vNormal);
+        float ndv = abs(dot(N, normalize(vViewDir)));
         float rim = pow(1.0 - ndv, 1.45);
-        vec3 dir = normalize(vLocalPos);
-        float phase = dir.x * 0.32 + dir.y * 0.22 + dir.z * 0.18 + 0.45 + uTime * 0.03;
-        vec3 mistCol = themeGrad(phase);
-        mistCol = mix(uCoreGlowColor, mistCol, 0.68 + rim * 0.32);
-        mistCol = mix(mistCol, uDarkTint, uObsidianFactor * 0.65);
-        float alpha = clamp(0.18 + rim * 0.34 + uObsidianFactor * 0.16 + uCharge * 0.1, 0.0, 0.68);
-        gl_FragColor = vec4(mistCol * (0.76 + uCharge * 0.24), alpha);
+        vec3 prismCol = rainbowPrism(N, uTime * (1.0 + uCharge * 1.4));
+        prismCol = mix(prismCol, uDarkTint, uObsidianFactor * 0.28);
+        float alpha = clamp(0.08 + rim * 0.34 + uCharge * 0.06, 0.0, 0.48);
+        gl_FragColor = vec4(prismCol * (0.86 + uCharge * 0.24), alpha);
       }
     `,
     transparent: true,
@@ -627,7 +654,7 @@ export function buildCeremonialStage(
   sphereModeGroup.add(innerVolumeMesh);
   disposables.push(innerVolGeo, innerVolMat);
 
-  // 1C. 水晶外壳 (Solid-Translucent 92-Facet Pentagon/Hexagon Theme-Colored Crystal Shell)
+  // 1C. 水晶外壳 (92-Facet Pentagon/Hexagon Rainbow Prism Crystal Shell — Strict Concept Art Match)
   const sphereCageMesh = new THREE.Group();
   sphereModeGroup.add(sphereCageMesh);
 
@@ -637,11 +664,11 @@ export function buildCeremonialStage(
     uniforms: {
       uTime: { value: 0 },
       uCharge: { value: 0 },
-      uColor1: { value: new THREE.Color(initialTheme.crystalColors[0]) },
-      uColor2: { value: new THREE.Color(initialTheme.crystalColors[1]) },
-      uColor3: { value: new THREE.Color(initialTheme.crystalColors[2]) },
-      uColor4: { value: new THREE.Color(initialTheme.crystalColors[3]) },
-      uCoreGlowColor: { value: new THREE.Color(initialTheme.coreInnerHex) },
+      uColor1: { value: new THREE.Color('#FF5E8A') },
+      uColor2: { value: new THREE.Color('#C048F7') },
+      uColor3: { value: new THREE.Color('#2DD4BF') },
+      uColor4: { value: new THREE.Color('#38BDF8') },
+      uCoreGlowColor: { value: new THREE.Color('#FBBF24') },
       uDarkTint: { value: new THREE.Color(initialTheme.crystalDarkTintHex) },
       uObsidianFactor: { value: initialTheme.obsidianFactor },
     },
@@ -680,12 +707,35 @@ export function buildCeremonialStage(
       varying vec3 vViewPos;
       varying vec3 vWorldPos;
 
-      vec3 themeCrystalPalette(float t) {
-        float s = fract(t) * 4.0;
-        if (s < 1.0) return mix(uColor1, uColor2, s);
-        if (s < 2.0) return mix(uColor2, uColor3, s - 1.0);
-        if (s < 3.0) return mix(uColor3, uColor4, s - 2.0);
-        return mix(uColor4, uColor1, s - 3.0);
+      vec3 prismSpectrum(float h) {
+        float x = fract(h) * 6.0;
+        vec3 c0 = vec3(1.00, 0.30, 0.52); // Coral Rose
+        vec3 c1 = vec3(0.92, 0.22, 0.82); // Orchid Magenta
+        vec3 c2 = vec3(0.54, 0.26, 0.98); // Amethyst Violet
+        vec3 c3 = vec3(0.20, 0.56, 1.00); // Electric Blue
+        vec3 c4 = vec3(0.12, 0.90, 0.86); // Aqua Cyan
+        vec3 c5 = vec3(0.22, 0.92, 0.64); // Mint Emerald
+        if (x < 1.0) return mix(c0, c1, smoothstep(0.0, 1.0, x));
+        if (x < 2.0) return mix(c1, c2, smoothstep(0.0, 1.0, x - 1.0));
+        if (x < 3.0) return mix(c2, c3, smoothstep(0.0, 1.0, x - 2.0));
+        if (x < 4.0) return mix(c3, c4, smoothstep(0.0, 1.0, x - 3.0));
+        if (x < 5.0) return mix(c4, c5, smoothstep(0.0, 1.0, x - 4.0));
+        return mix(c5, c0, smoothstep(0.0, 1.0, x - 5.0));
+      }
+
+      vec3 conceptPrismColor(vec3 viewN, float seed, float t) {
+        vec3 coralRose = vec3(1.0, 0.36, 0.55);
+        vec3 orchidMag = vec3(0.88, 0.26, 0.84);
+        vec3 violet    = vec3(0.56, 0.28, 0.98);
+        vec3 mintAqua  = vec3(0.18, 0.92, 0.76);
+        vec3 skyCyan   = vec3(0.20, 0.78, 1.0);
+
+        float horiz = clamp(viewN.x * 0.55 + 0.5 + 0.16 * sin(t * 0.42 + seed * 3.1), 0.0, 1.0);
+        float vert  = clamp(viewN.y * 0.55 + 0.5 + 0.14 * cos(t * 0.36 - seed * 2.4), 0.0, 1.0);
+
+        vec3 leftCol  = mix(violet, mix(orchidMag, coralRose, smoothstep(0.32, 0.86, vert)), smoothstep(0.15, 0.85, vert));
+        vec3 rightCol = mix(mintAqua, skyCyan, smoothstep(0.25, 0.85, vert));
+        return mix(leftCol, rightCol, smoothstep(0.24, 0.78, horiz));
       }
 
       void main() {
@@ -693,44 +743,51 @@ export function buildCeremonialStage(
         vec3 V = normalize(vViewPos);
 
         float ndv = clamp(dot(N, V), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 1.75);
+        float fresnel = pow(1.0 - ndv, 1.55);
 
-        // Multi-key directional specular glints on each crystal facet
+        // Tight jewel specular glints tinted by the flowing facet hue
         vec3 L1 = normalize(vec3(0.55, 0.75, 0.65));
         vec3 H1 = normalize(L1 + V);
-        float spec1 = pow(max(0.0, dot(N, H1)), 32.0);
+        float spec1 = pow(max(0.0, dot(N, H1)), 48.0);
 
         vec3 L2 = normalize(vec3(-0.65, 0.45, 0.55));
         vec3 H2 = normalize(L2 + V);
-        float spec2 = pow(max(0.0, dot(N, H2)), 24.0);
+        float spec2 = pow(max(0.0, dot(N, H2)), 36.0);
 
-        // Theme-driven facet chromatic refraction across facets, view angle & world position
-        float colorShift =
-          vWorldPos.x * 0.22 +
-          vWorldPos.y * 0.16 +
-          (1.0 - ndv) * 0.28 +
-          vFaceSeed * 0.18 +
-          uTime * 0.04;
-        vec3 facetCol = themeCrystalPalette(colorShift);
+        // Independent per-hexagon/pentagon random hue drift + traveling spatial color flow wave
+        float flowSpeed = 1.0 + uCharge * 2.4;
+        float facetDriftRate = 0.09 + fract(vFaceSeed * 17.31) * 0.16;
+        float waveShift = 0.14 * sin(vWorldPos.x * 1.15 - vWorldPos.y * 0.95 + vWorldPos.z * 1.05 - uTime * (0.85 + uCharge * 2.1));
+        float randomFacetHue = fract(vFaceSeed * 5.73 + uTime * facetDriftRate * flowSpeed + waveShift);
+        vec3 flowingFacetCol = prismSpectrum(randomFacetHue);
 
-        // Blend shadow/body facets with theme dark tint (keeps crystal facets rich & never blown out white)
-        float centerLook = pow(ndv, 1.6);
-        vec3 bodyCol = mix(facetCol, uDarkTint, uObsidianFactor * (0.72 - fresnel * 0.35));
-        vec3 baseCrystal = mix(bodyCol, uCoreGlowColor, centerLook * (0.18 - uObsidianFactor * 0.08) + uCharge * 0.18);
+        // Blend independent per-hexagon flowing colors with shifting prism harmony
+        vec3 basePrism = conceptPrismColor(N, vFaceSeed, uTime * flowSpeed);
+        vec3 facetCol = mix(basePrism, flowingFacetCol, 0.72);
 
-        // Embedded luminous jewel-cut polygon seam glow
-        float seam = smoothstep(0.095, 0.0, vEdgeDist);
-        vec3 seamColor = mix(facetCol * 1.15, uCoreGlowColor, 0.42);
+        // Subtle per-hexagon shimmering pulse so neighboring hexagons cascade naturally
+        float facetPulse = 0.88 + 0.22 * sin(uTime * (1.25 + fract(vFaceSeed * 9.37) * 1.6) * flowSpeed + vFaceSeed * 6.28318);
+        facetCol *= facetPulse;
 
+        // Subtle theme mood harmony while keeping saturated flowing rainbow facets
+        vec3 themeMood = mix(uColor1, uColor3, clamp(N.x * 0.5 + 0.5, 0.0, 1.0));
+        facetCol = mix(facetCol, themeMood, 0.12);
+        facetCol = mix(facetCol, uDarkTint, uObsidianFactor * 0.16);
+
+        // Crisp luminous polygonal facet seam glow matching the flowing facet color
+        float seam = smoothstep(0.068, 0.0, vEdgeDist);
+        vec3 seamColor = mix(facetCol * 1.48 + vec3(0.18), vec3(0.96, 0.98, 1.0), 0.36);
+
+        // Keep center translucent so the pure white irregular fluid core shines crisply inside
         vec3 finalCol =
-          baseCrystal * (0.58 + fresnel * 0.68 + uCharge * 0.28) +
-          seamColor * seam * (0.58 + uCharge * 0.35) +
-          vec3(1.0, 0.98, 0.96) * (spec1 * 0.68 + spec2 * 0.38);
+          facetCol * (0.78 + fresnel * 0.62 + uCharge * 0.28) +
+          seamColor * seam * (0.82 + uCharge * 0.44) +
+          mix(facetCol, vec3(1.0), 0.52) * (spec1 * 0.34 + spec2 * 0.2);
 
         float alpha = clamp(
-          0.32 + fresnel * 0.44 + uObsidianFactor * 0.22 + seam * 0.24 + (spec1 + spec2) * 0.18 + uCharge * 0.12,
+          0.18 + fresnel * 0.52 + seam * 0.34 + (spec1 + spec2) * 0.12 + uCharge * 0.1,
           0.0,
-          0.90
+          0.86
         );
 
         gl_FragColor = vec4(finalCol, alpha);
@@ -745,111 +802,246 @@ export function buildCeremonialStage(
   crystalTintMesh.renderOrder = 5;
   sphereCageMesh.add(crystalTintMesh);
 
-  // Physical Iridescent Clearcoat Specular Glaze over the 92 facets
-  const crystalGlassMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#FFFFFF'),
-    roughness: 0.03,
-    metalness: 0.05,
-    transparent: true,
-    opacity: 0.16,
-    flatShading: true,
-    iridescence: 1.0,
-    iridescenceIOR: 1.45,
-    iridescenceThicknessRange: [180, 620],
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 2.6,
-    depthWrite: false,
-    side: THREE.FrontSide,
-  });
-  const crystalGlassMesh = new THREE.Mesh(crystalShellGeo, crystalGlassMat);
-  crystalGlassMesh.renderOrder = 6;
-  sphereCageMesh.add(crystalGlassMesh);
-
   // Kept for interface compatibility (used in opacity modulation)
   const crystalEdgeMat = new THREE.LineBasicMaterial({
-    color: new THREE.Color('#FFF3C4'),
+    color: new THREE.Color('#FDE047'),
     transparent: true,
     opacity: 0.55,
   });
 
-  disposables.push(crystalShellGeo, crystalGlassMat, crystalTintMat, crystalEdgeMat);
+  disposables.push(crystalShellGeo, crystalTintMat, crystalEdgeMat);
 
-  // 1D. 悬浮碎晶 (8 Orbiting Solid Translucent 5-Color Rainbow Crystal Shards)
+  // 1D. 环绕小核心 (3 Uniform Spherical Luminous Mini-Cores orbiting the Energy Orb)
   const floatingShards: THREE.Group[] = [];
-  const shardGeo = createCrystalOrbPolyhedron(0.28, 1);
-  shardGeo.scale(0.86, 1.24, 0.86);
-
-  const shardGlassMat = new THREE.MeshPhysicalMaterial({
+  const miniCoreOuterGeo = new THREE.SphereGeometry(0.28, 36, 28);
+  const miniCoreInnerGeo = new THREE.SphereGeometry(0.15, 28, 22);
+  const miniCoreInnerMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#FFFFFF'),
-    roughness: 0.05,
-    metalness: 0.08,
-    flatShading: true,
-    iridescence: 1.0,
-    iridescenceIOR: 1.45,
-    clearcoat: 1.0,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
   });
-  const shardCoreGeo = new THREE.OctahedronGeometry(0.11, 0);
-  disposables.push(shardGeo, shardGlassMat, shardCoreGeo);
+  const miniCoreOuterMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCharge: { value: 0 },
+      uColor1: { value: new THREE.Color(initialTheme.crystalColors[0]) },
+      uColor3: { value: new THREE.Color(initialTheme.crystalColors[2]) },
+      uDarkTint: { value: new THREE.Color(initialTheme.crystalDarkTintHex) },
+      uObsidianFactor: { value: initialTheme.obsidianFactor },
+    },
+    vertexShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uCharge;
+      uniform vec3 uColor1;
+      uniform vec3 uColor3;
+      uniform vec3 uDarkTint;
+      uniform float uObsidianFactor;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
 
-  const shardCount = 8;
+      vec3 spectrumHue(float h) {
+        float x = fract(h) * 6.0;
+        vec3 c0 = vec3(1.00, 0.34, 0.56);
+        vec3 c1 = vec3(0.90, 0.28, 0.86);
+        vec3 c2 = vec3(0.54, 0.30, 0.98);
+        vec3 c3 = vec3(0.22, 0.58, 1.00);
+        vec3 c4 = vec3(0.14, 0.90, 0.86);
+        vec3 c5 = vec3(0.24, 0.92, 0.68);
+        if (x < 1.0) return mix(c0, c1, smoothstep(0.0, 1.0, x));
+        if (x < 2.0) return mix(c1, c2, smoothstep(0.0, 1.0, x - 1.0));
+        if (x < 3.0) return mix(c2, c3, smoothstep(0.0, 1.0, x - 2.0));
+        if (x < 4.0) return mix(c3, c4, smoothstep(0.0, 1.0, x - 3.0));
+        if (x < 5.0) return mix(c4, c5, smoothstep(0.0, 1.0, x - 4.0));
+        return mix(c5, c0, smoothstep(0.0, 1.0, x - 5.0));
+      }
+
+      void main() {
+        vec3 N = normalize(vNormalView);
+        vec3 V = normalize(vViewPos);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndv, 1.65);
+
+        vec3 L = normalize(vec3(0.55, 0.78, 0.68));
+        vec3 H = normalize(L + V);
+        float spec = pow(max(0.0, dot(N, H)), 56.0);
+
+        float hueShift = fract(uTime * (0.12 + uCharge * 0.28) + N.x * 0.25 + N.y * 0.2);
+        vec3 iris = spectrumHue(hueShift);
+        vec3 themeBlend = mix(uColor1, uColor3, clamp(N.x * 0.5 + 0.5, 0.0, 1.0));
+        vec3 col = mix(iris, themeBlend, 0.18);
+        col = mix(col, uDarkTint, uObsidianFactor * 0.14);
+
+        vec3 outCol = col * (0.85 + fresnel * 0.85 + uCharge * 0.32) + vec3(1.0) * spec * 0.42;
+        float alpha = clamp(0.16 + fresnel * 0.62 + spec * 0.16 + uCharge * 0.08, 0.0, 0.88);
+        gl_FragColor = vec4(outCol, alpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.NormalBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  disposables.push(miniCoreOuterGeo, miniCoreInnerGeo, miniCoreInnerMat, miniCoreOuterMat);
+
+  const shardCount = 3;
   for (let i = 0; i < shardCount; i++) {
     const a = (i / shardCount) * Math.PI * 2;
-    const shardGrp = new THREE.Group();
-    const r = 2.7 + (i % 3) * 0.25;
-    shardGrp.position.set(
+    const miniCoreGrp = new THREE.Group();
+    const r = 2.76;
+    miniCoreGrp.position.set(
       Math.cos(a) * r,
-      ((i % 4) - 1.5) * 0.72,
+      Math.sin(a) * 0.42,
       Math.sin(a) * r
     );
 
-    const shardTint = new THREE.Mesh(shardGeo, crystalTintMat);
-    shardTint.renderOrder = 5;
-    const shardGlaze = new THREE.Mesh(shardGeo, shardGlassMat);
-    shardGlaze.renderOrder = 6;
-    const shardCore = new THREE.Mesh(shardCoreGeo, innerPrismMat);
-    shardCore.renderOrder = 4;
-    shardGrp.add(shardCore, shardTint, shardGlaze);
+    const innerMesh = new THREE.Mesh(miniCoreInnerGeo, miniCoreInnerMat);
+    innerMesh.renderOrder = 4;
+    const outerMesh = new THREE.Mesh(miniCoreOuterGeo, miniCoreOuterMat);
+    outerMesh.renderOrder = 5;
+    miniCoreGrp.add(innerMesh, outerMesh);
 
-    const s = 0.78 + (i % 3) * 0.22;
-    shardGrp.scale.setScalar(s);
-    sphereModeGroup.add(shardGrp);
-    floatingShards.push(shardGrp);
+    miniCoreGrp.scale.setScalar(1.0);
+    sphereModeGroup.add(miniCoreGrp);
+    floatingShards.push(miniCoreGrp);
   }
 
-  // 1E. 充能光环 (Bottom Charge Ring + Rising Golden Light Motes)
+  // 1E. 充能光池与柔和投影 (Seamless Feathered Cosmic Light Pool & Veil matched to Sky Background)
   const chargeRingGroup = new THREE.Group();
   chargeRingGroup.position.set(0, -2.38, 0);
   sphereModeGroup.add(chargeRingGroup);
 
-  const cRingGeo = new THREE.TorusGeometry(2.08, 0.025, 14, 96);
+  const cPoolGeo = new THREE.CircleGeometry(4.6, 64);
+  cPoolGeo.rotateX(-Math.PI / 2);
+  const chargePoolMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCharge: { value: 0 },
+      uAuraColor: { value: new THREE.Color(initialTheme.skyAuraHex) },
+      uAccentColor: { value: new THREE.Color(initialTheme.metalPrimaryHex) },
+      uHighlightColor: { value: new THREE.Color(initialTheme.coreInnerHex) },
+      uObsidianFactor: { value: initialTheme.obsidianFactor },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uCharge;
+      uniform vec3 uAuraColor;
+      uniform vec3 uAccentColor;
+      uniform vec3 uHighlightColor;
+      uniform float uObsidianFactor;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        // Ultra-smooth Gaussian-style radial envelope reaching exact 0 before geometry edge
+        float outerFade = smoothstep(0.98, 0.14, r);
+        float centerPool = exp(-r * r * 5.8);
+        float softBand = exp(-pow((r - 0.45) * 6.2, 2.0));
+
+        float ang = atan(p.y, p.x);
+        float rippleA = 0.5 + 0.5 * sin(r * 14.0 - uTime * (1.4 + uCharge * 2.4) + sin(ang * 2.0 + uTime * 0.6));
+        float rippleB = 0.5 + 0.5 * cos(ang * 3.0 + r * 9.0 + uTime * (1.1 + uCharge * 1.8));
+        float mist = mix(0.65, 1.15, rippleA * 0.6 + rippleB * 0.4);
+
+        vec3 baseCol = mix(uAuraColor, uAccentColor, softBand * 0.48 + rippleA * 0.16);
+        baseCol = mix(baseCol, uHighlightColor, centerPool * 0.25 + softBand * uCharge * 0.28);
+
+        float alpha = (centerPool * 0.22 + softBand * (0.24 + uCharge * 0.24)) * outerFade * mist;
+        alpha *= mix(1.0, 0.72, uObsidianFactor);
+        gl_FragColor = vec4(baseCol * (0.88 + uCharge * 0.42), clamp(alpha, 0.0, 0.62));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const cPoolMesh = new THREE.Mesh(cPoolGeo, chargePoolMat);
+  cPoolMesh.renderOrder = 1;
+  chargeRingGroup.add(cPoolMesh);
+
+  // Subtle gossamer orbital light thread inside the feathered mist pool
+  const cRingGeo = new THREE.TorusGeometry(2.06, 0.011, 16, 96);
   cRingGeo.rotateX(Math.PI / 2);
   const chargeRingMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(initialTheme.metalPrimaryHex),
+    color: new THREE.Color(initialTheme.skyAuraHex).lerp(new THREE.Color(initialTheme.metalPrimaryHex), 0.48),
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const cRingMesh = new THREE.Mesh(cRingGeo, chargeRingMat);
+  cRingMesh.renderOrder = 2;
   chargeRingGroup.add(cRingMesh);
 
-  const cAuraGeo = new THREE.RingGeometry(1.45, 2.65, 64);
-  cAuraGeo.rotateX(-Math.PI / 2);
-  const cAuraMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(initialTheme.coreCrystalHex),
+  // Soft vertical atmospheric veil connecting the orb radiance down into the mist pool
+  const cVeilGeo = new THREE.CylinderGeometry(1.38, 2.38, 1.75, 48, 1, true);
+  const chargeVeilMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCharge: { value: 0 },
+      uAuraColor: { value: new THREE.Color(initialTheme.skyAuraHex) },
+      uAccentColor: { value: new THREE.Color(initialTheme.metalPrimaryHex) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uCharge;
+      uniform vec3 uAuraColor;
+      uniform vec3 uAccentColor;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+
+      void main() {
+        float vertFade = pow(sin(vUv.y * 3.1415926), 1.8);
+        float ndv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+        float sideFade = pow(ndv, 1.35);
+        float shimmer = 0.78 + 0.22 * sin(vUv.x * 18.8495 - uTime * (1.2 + uCharge * 2.2));
+        vec3 col = mix(uAuraColor, uAccentColor, vUv.y * 0.45);
+        float alpha = vertFade * sideFade * shimmer * (0.045 + uCharge * 0.085);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
     transparent: true,
-    opacity: 0.24,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
-  const cAuraMesh = new THREE.Mesh(cAuraGeo, cAuraMat);
-  chargeRingGroup.add(cAuraMesh);
-  disposables.push(cRingGeo, chargeRingMat, cAuraGeo, cAuraMat);
+  const cVeilMesh = new THREE.Mesh(cVeilGeo, chargeVeilMat);
+  cVeilMesh.position.y = 0.86;
+  cVeilMesh.renderOrder = 1;
+  chargeRingGroup.add(cVeilMesh);
+
+  disposables.push(cPoolGeo, chargePoolMat, cRingGeo, chargeRingMat, cVeilGeo, chargeVeilMat);
 
   // Rising Light Points from Bottom Charge Ring up into the Crystal Orb
   const sparkCount = 48;
@@ -1168,15 +1360,28 @@ export function buildCeremonialStage(
     innerVolMat.uniforms.uDarkTint.value.set(theme.crystalDarkTintHex);
     innerVolMat.uniforms.uObsidianFactor.value = theme.obsidianFactor;
 
-    swirlMat.uniforms.uColorA.value.set(theme.crystalColors[0]);
-    swirlMat.uniforms.uColorB.value.set(theme.coreInnerHex);
-    swirlMat.uniforms.uColorC.value.set(theme.crystalColors[2]);
+    miniCoreOuterMat.uniforms.uColor1.value.set(theme.crystalColors[0]);
+    miniCoreOuterMat.uniforms.uColor3.value.set(theme.crystalColors[2]);
+    miniCoreOuterMat.uniforms.uDarkTint.value.set(theme.crystalDarkTintHex);
+    miniCoreOuterMat.uniforms.uObsidianFactor.value = theme.obsidianFactor;
 
-    coreGlowMat.color.set(theme.coreInnerHex);
-    bubbleMat.emissive.set(theme.metalPrimaryHex);
+    swirlMat.uniforms.uColorA.value.set('#38BDF8');
+    swirlMat.uniforms.uColorB.value.set('#FFFFFF');
+    swirlMat.uniforms.uColorC.value.set('#E879F9');
+
+    coreGlowMat.color.set('#FFFFFF');
+    chargePoolMat.uniforms.uAuraColor.value.set(theme.skyAuraHex);
+    chargePoolMat.uniforms.uAccentColor.value.set(theme.metalPrimaryHex);
+    chargePoolMat.uniforms.uHighlightColor.value.set(theme.coreInnerHex);
+    chargePoolMat.uniforms.uObsidianFactor.value = theme.obsidianFactor;
+
+    chargeVeilMat.uniforms.uAuraColor.value.set(theme.skyAuraHex);
+    chargeVeilMat.uniforms.uAccentColor.value.set(theme.metalPrimaryHex);
+
     chargeSparksMat.uniforms.uColor.value.set(theme.coreInnerHex);
-    chargeRingMat.color.set(theme.metalPrimaryHex);
-    cAuraMat.color.set(theme.coreCrystalHex);
+    chargeRingMat.color
+      .set(theme.skyAuraHex)
+      .lerp(new THREE.Color(theme.metalPrimaryHex), 0.48);
     arcMat.color.set(theme.coreInnerHex);
 
     haloMat.color.set(theme.skyAuraHex);
@@ -1272,7 +1477,6 @@ export function buildCeremonialStage(
     sphereModeGroup,
     sphereCoreMesh,
     sphereCageMesh,
-    sphereInnerHalo,
     crystalSwirlMesh,
     innerBubbles,
     floatingShards,
@@ -1291,8 +1495,11 @@ export function buildCeremonialStage(
       skyMat,
       plasmaMat,
       crystalTintMat,
+      miniCoreOuterMat,
       innerVolMat,
       swirlMat,
+      chargePoolMat,
+      chargeVeilMat,
       chargeSparksMat,
       crystalEdgeMat,
       chargeRingMat,

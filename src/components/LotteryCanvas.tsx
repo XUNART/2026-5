@@ -323,7 +323,7 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
       if (!isSoftwareGl) {
         composer = new EffectComposer(renderer);
         composer.addPass(new RenderPass(scene, camera));
-        bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.35, 0.88);
+        bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.32, 0.9);
         composer.addPass(bloomPass);
         composer.addPass(new OutputPass());
       }
@@ -399,14 +399,20 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         stage.materials.plasmaMat.uniforms.uCharge.value = chargeSmooth;
         stage.materials.crystalTintMat.uniforms.uTime.value = elapsed;
         stage.materials.crystalTintMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.miniCoreOuterMat.uniforms.uTime.value = elapsed;
+        stage.materials.miniCoreOuterMat.uniforms.uCharge.value = chargeSmooth;
         stage.materials.innerVolMat.uniforms.uTime.value = elapsed;
         stage.materials.innerVolMat.uniforms.uCharge.value = chargeSmooth;
         stage.materials.swirlMat.uniforms.uTime.value = elapsed;
         stage.materials.swirlMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.chargePoolMat.uniforms.uTime.value = elapsed;
+        stage.materials.chargePoolMat.uniforms.uCharge.value = chargeSmooth;
+        stage.materials.chargeVeilMat.uniforms.uTime.value = elapsed;
+        stage.materials.chargeVeilMat.uniforms.uCharge.value = chargeSmooth;
         stage.materials.chargeSparksMat.uniforms.uTime.value = elapsed;
         stage.materials.chargeSparksMat.uniforms.uCharge.value = chargeSmooth;
         stage.materials.crystalEdgeMat.opacity = 0.4 + chargeSmooth * 0.52;
-        stage.materials.chargeRingMat.opacity = 0.72 + chargeSmooth * 0.28;
+        stage.materials.chargeRingMat.opacity = 0.34 + chargeSmooth * 0.42;
 
         // 10+ second 3-Stage Kinematics:
         // 0..0.35 charging -> 0.35..0.84 hyper spin -> 0.84..1.0 suspense lock-in deceleration
@@ -444,9 +450,6 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         stage.crystalSwirlMesh.rotation.y -= dt * 0.62 * speedMultSmooth;
         stage.crystalSwirlMesh.rotation.z += dt * 0.22 * speedMultSmooth;
 
-        stage.sphereInnerHalo.rotation.z += dt * 0.55 * speedMultSmooth;
-        stage.sphereInnerHalo.rotation.x = Math.PI * 0.36 + Math.sin(elapsed * 0.8) * 0.22;
-
         // Inner micro energy bubbles orbiting inside the crystal shell
         stage.innerBubbles.forEach((b, idx) => {
           const a = elapsed * (0.65 + (idx % 3) * 0.18) * (1 + chargeSmooth * 1.6) + (idx / 8) * Math.PI * 2;
@@ -454,23 +457,24 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
           b.position.set(Math.cos(a) * r, Math.sin(elapsed * 1.4 + idx) * 0.62, Math.sin(a) * r);
         });
 
-        // Orbiting Floating Crystal Shards (悬浮碎晶)
-        stage.floatingShards.forEach((shard, idx) => {
-          const a = elapsed * (0.35 + (idx % 3) * 0.12) * (1 + chargeSmooth * 2.2) + (idx / 8) * Math.PI * 2;
-          const r = 2.65 + (idx % 3) * 0.22 - chargeSmooth * 0.18;
-          shard.position.set(
+        // Orbiting 3 Uniform Spherical Mini-Cores (3个等体积圆形小核心)
+        const miniCoreTotal = Math.max(1, stage.floatingShards.length);
+        stage.floatingShards.forEach((miniCore, idx) => {
+          const baseAng = (idx / miniCoreTotal) * Math.PI * 2;
+          const a = elapsed * 0.42 * (1 + chargeSmooth * 2.1) + baseAng;
+          const r = 2.78 - chargeSmooth * 0.16;
+          miniCore.position.set(
             Math.cos(a) * r,
-            ((idx % 4) - 1.5) * 0.62 + Math.sin(elapsed * 1.8 + idx) * 0.24,
+            Math.sin(elapsed * 1.45 + baseAng) * 0.46,
             Math.sin(a) * r
           );
-          shard.rotation.y += dt * (0.9 + chargeSmooth * 2.5);
-          shard.rotation.x += dt * 0.55;
+          miniCore.rotation.y += dt * (0.85 + chargeSmooth * 2.2);
         });
 
-        // Bottom Charge Ring subtle breath & spin
-        const ringPulse = 1 + chargeSmooth * 0.16 + Math.sin(elapsed * 2.8) * 0.025;
+        // Bottom Cosmic Mist Pool subtle breath & spin
+        const ringPulse = 1 + chargeSmooth * 0.14 + Math.sin(elapsed * 2.4) * 0.02;
         stage.chargeRingGroup.scale.set(ringPulse, 1, ringPulse);
-        stage.chargeRingGroup.rotation.y = elapsed * 0.4;
+        stage.chargeRingGroup.rotation.y = elapsed * 0.28;
 
         // Overload Electric Arcs when chargeSmooth > 0.62 (满充/过载态)
         if (chargeSmooth > 0.62) {
@@ -544,10 +548,10 @@ export const LotteryCanvas = forwardRef<LotteryCanvasHandle, LotteryCanvasProps>
         stage.wheelModeGroup.scale.setScalar(heroScaleSmooth);
         stage.blindboxModeGroup.scale.setScalar(heroScaleSmooth);
 
-        const haloSize = 6.4 + chargeSmooth * 3.0 + (isRevealed ? 2.2 : 0);
+        const haloSize = 7.8 + chargeSmooth * 3.2 + (isRevealed ? 2.4 : 0);
         stage.haloSprite.scale.set(haloSize, haloSize, 1);
         (stage.haloSprite.material as THREE.SpriteMaterial).opacity =
-          0.22 + chargeSmooth * 0.32 + (isRevealed ? 0.16 : 0);
+          0.15 + chargeSmooth * 0.24 + (isRevealed ? 0.14 : 0);
 
         coreLight.intensity = THREE.MathUtils.damp(
           coreLight.intensity,
